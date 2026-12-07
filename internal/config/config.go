@@ -49,8 +49,10 @@ type Source struct {
 
 // Source types accepted in config.
 const (
-	SourceJSONLD = "jsonld"
-	SourceTribe  = "tribe"
+	SourceJSONLD    = "jsonld"
+	SourceTribe     = "tribe"
+	SourceEventbook = "eventbook"
+	SourceIabilet   = "iabilet"
 )
 
 // Filters decide which events are kept. Matching is case-insensitive and
@@ -134,8 +136,10 @@ func (c *Config) validate() error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 			return fmt.Errorf("source %q: invalid url %q", s.Name, s.URL)
 		}
-		if s.Type != "" && s.Type != SourceJSONLD && s.Type != SourceTribe {
-			return fmt.Errorf("source %q: unknown type %q (want %q or %q)", s.Name, s.Type, SourceJSONLD, SourceTribe)
+		switch s.Type {
+		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet:
+		default:
+			return fmt.Errorf("source %q: unknown type %q", s.Name, s.Type)
 		}
 		if s.Enabled {
 			enabled++

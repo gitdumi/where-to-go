@@ -20,12 +20,17 @@ import (
 	"bucharest-events/internal/event"
 	"bucharest-events/internal/feed"
 	"bucharest-events/internal/notify"
+	"bucharest-events/internal/sites"
 	"bucharest-events/internal/source"
 	"bucharest-events/internal/store"
 	"bucharest-events/internal/web"
 )
 
 var errBusy = errors.New("a scrape is already running")
+
+// sourceTimeout bounds one source per scrape. HTML scrapers can take many
+// minutes on the first run, because they fetch every event page.
+const sourceTimeout = 20 * time.Minute
 
 type app struct {
 	cfg      *config.Config
@@ -65,9 +70,14 @@ func main() {
 		if !s.Enabled {
 			continue
 		}
-		if s.Type == config.SourceTribe {
+		switch s.Type {
+		case config.SourceTribe:
 			a.sources = append(a.sources, source.NewTribeAPI(s.Name, s.URL))
-		} else {
+		case config.SourceEventbook:
+			a.sources = append(a.sources, sites.NewEventbook(s.Name, s.URL, a.log))
+		case config.SourceIabilet:
+			a.sources = append(a.sources, sites.NewIabilet(s.Name, s.URL, a.log))
+		default:
 			a.sources = append(a.sources, source.NewJSONLDPage(s.Name, s.URL))
 		}
 	}
@@ -133,22 +143,25 @@ func (a *app) scrape(ctx context.Context) (int, error) {
 	}
 	defer func() { <-a.running }()
 
-	var fetched []event.Event
+	// Each source is saved as soon as it finishes, so fast sources show up
+	// without waiting for slow HTML scrapes.
+	var added []event.Event
 	for _, src := range a.sources {
-		fctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		fctx, cancel := context.WithTimeout(ctx, sourceTimeout)
 		evs, err := src.Fetch(fctx)
 		cancel()
 		if err != nil {
-			a.log.Warn("source failed", "source", src.Name(), "err", err)
-			continue
+			// Keep whatever the source returned before failing. Scrapers
+			// return partial results when they run out of time.
+			a.log.Warn("source failed", "source", src.Name(), "err", err, "partial", len(evs))
 		}
 		a.log.Info("fetched", "source", src.Name(), "events", len(evs))
-		fetched = append(fetched, evs...)
-	}
 
-	added, err := a.store.Upsert(ctx, a.cfg.Filters.Apply(fetched))
-	if err != nil {
-		return 0, fmt.Errorf("store events: %w", err)
+		newOnes, err := a.store.Upsert(ctx, a.cfg.Filters.Apply(evs))
+		if err != nil {
+			return len(added), fmt.Errorf("store %s: %w", src.Name(), err)
+		}
+		added = append(added, newOnes...)
 	}
 
 	fresh := feed.Upcoming(added, time.Now(), a.horizon())

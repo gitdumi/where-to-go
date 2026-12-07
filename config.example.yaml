@@ -15,6 +15,7 @@ ntfy:
   topic: ""
 
 sources:
+  # RSS feeds
   - name: meetup
     url: https://www.meetup.com/find/ro--bucharest/
     enabled: true
@@ -27,6 +28,15 @@ sources:
   - name: quantic
     url: https://quantic.pub
     type: tribe            # WordPress + The Events Calendar API
+    enabled: true
+  # Scraped from HTML. Slower: about one request per second, cached for 24 hours.
+  - name: eventbook
+    url: https://eventbook.ro
+    type: eventbook
+    enabled: true
+  - name: iabilet
+    url: https://www.iabilet.ro/bilete-concerte
+    type: iabilet
     enabled: true
 
 filters:

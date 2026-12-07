@@ -6,6 +6,7 @@ Scrapes event listings in Bucharest and serves them as an RSS feed, with push no
 
 - **Multiple sources:** Meetup, AllEvents, and Eventbrite, read from their schema.org JSON-LD event data.
 - **WordPress Events Calendar sources** (`type: tribe`): reads the public REST API of sites running The Events Calendar plugin, e.g. Quantic.
+- **HTML-scraped sources** (`type: eventbook`, `type: iabilet`): read event links from listing pages (Eventbook's `/feed/` export, iaBilet's listing), then each event page's schema.org markup. Only Bucharest events are kept. They live in `internal/sites`, separate from the RSS and tribe code. Requests go one per second, and detail pages are cached for 24 hours.
 - **Scheduled scraping:** runs at startup and then every `interval`.
 - **Deduplication:** each event has a stable ID, so it is stored once and `first_seen` is kept across runs.
 - **RSS feed** at `/feed.xml`: upcoming events only, within `horizon_days`. Newest discoveries appear first, and each item's GUID is its event ID.
@@ -54,4 +55,5 @@ internal/source/        JSON-LD parser and page fetcher
 internal/store/         SQLite storage and dedupe
 internal/feed/          RSS rendering and horizon filter
 internal/notify/        ntfy notifier
+internal/sites/         HTML-scraped sources (Eventbook, iaBilet), isolated from the rest
 ```
