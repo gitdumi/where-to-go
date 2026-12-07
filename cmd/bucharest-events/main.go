@@ -1,0 +1,201 @@
+// Command bucharest-events scrapes Bucharest event sites on a schedule, stores
+// what it finds, sends an ntfy notification for new upcoming events, and serves
+// an RSS feed of upcoming events.
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"bucharest-events/internal/config"
+	"bucharest-events/internal/event"
+	"bucharest-events/internal/feed"
+	"bucharest-events/internal/notify"
+	"bucharest-events/internal/source"
+	"bucharest-events/internal/store"
+	"bucharest-events/internal/web"
+)
+
+var errBusy = errors.New("a scrape is already running")
+
+type app struct {
+	cfg      *config.Config
+	store    *store.Store
+	sources  []source.Source
+	notifier *notify.Ntfy // nil when notifications are disabled
+	log      *slog.Logger
+	running  chan struct{} // capacity 1; holding the token means a scrape is in progress
+}
+
+func main() {
+	cfgPath := flag.String("config", "config.yaml", "path to the config file")
+	flag.Parse()
+
+	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
+
+	cfg, err := config.Load(*cfgPath)
+	if err != nil {
+		log.Error("load config", "err", err)
+		os.Exit(1)
+	}
+
+	st, err := store.Open(cfg.DBPath)
+	if err != nil {
+		log.Error("open store", "err", err)
+		os.Exit(1)
+	}
+	defer st.Close()
+
+	a := &app{
+		cfg:     cfg,
+		store:   st,
+		log:     log,
+		running: make(chan struct{}, 1),
+	}
+	for _, s := range cfg.Sources {
+		if !s.Enabled {
+			continue
+		}
+		if s.Type == config.SourceTribe {
+			a.sources = append(a.sources, source.NewTribeAPI(s.Name, s.URL))
+		} else {
+			a.sources = append(a.sources, source.NewJSONLDPage(s.Name, s.URL))
+		}
+	}
+	if cfg.Ntfy.Topic != "" {
+		a.notifier = notify.NewNtfy(cfg.Ntfy.Topic)
+		a.notifier.BaseURL = cfg.Ntfy.Server
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go a.loop(ctx)
+
+	srv := &http.Server{
+		Addr:              cfg.Listen,
+		Handler:           a.routes(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdownCtx)
+	}()
+
+	log.Info("listening", "addr", cfg.Listen, "sources", len(a.sources), "interval", cfg.Interval)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("serve", "err", err)
+		os.Exit(1)
+	}
+}
+
+// loop scrapes once at startup, then every cfg.Interval until ctx is cancelled.
+func (a *app) loop(ctx context.Context) {
+	a.scrapeLogged(ctx)
+
+	ticker := time.NewTicker(a.cfg.Interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.scrapeLogged(ctx)
+		}
+	}
+}
+
+func (a *app) scrapeLogged(ctx context.Context) {
+	if _, err := a.scrape(ctx); err != nil && !errors.Is(err, errBusy) {
+		a.log.Error("scrape", "err", err)
+	}
+}
+
+// scrape runs every source once, stores the results, and notifies about new
+// upcoming events. It returns the number of newly discovered events.
+// A failing source is logged and skipped; the others still run.
+func (a *app) scrape(ctx context.Context) (int, error) {
+	select {
+	case a.running <- struct{}{}:
+	default:
+		return 0, errBusy
+	}
+	defer func() { <-a.running }()
+
+	var fetched []event.Event
+	for _, src := range a.sources {
+		fctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		evs, err := src.Fetch(fctx)
+		cancel()
+		if err != nil {
+			a.log.Warn("source failed", "source", src.Name(), "err", err)
+			continue
+		}
+		a.log.Info("fetched", "source", src.Name(), "events", len(evs))
+		fetched = append(fetched, evs...)
+	}
+
+	added, err := a.store.Upsert(ctx, a.cfg.Filters.Apply(fetched))
+	if err != nil {
+		return 0, fmt.Errorf("store events: %w", err)
+	}
+
+	fresh := feed.Upcoming(added, time.Now(), a.horizon())
+	if a.notifier != nil && len(fresh) > 0 {
+		if err := a.notifier.NotifyNew(ctx, fresh); err != nil {
+			a.log.Warn("notify failed", "err", err)
+		}
+	}
+	a.log.Info("scrape done", "new", len(added), "notified", len(fresh))
+	return len(added), nil
+}
+
+func (a *app) horizon() time.Duration {
+	return time.Duration(a.cfg.HorizonDays) * 24 * time.Hour
+}
+
+func (a *app) routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok\n"))
+	})
+	mux.HandleFunc("POST /refresh", a.handleRefresh)
+	web.New(a.cfg, a.store, a.horizon(), a.log).Register(mux)
+	return mux
+}
+
+// handleRefresh triggers a scrape. It is disabled unless refresh_token is set,
+// and requires "Authorization: Bearer <token>".
+func (a *app) handleRefresh(w http.ResponseWriter, r *http.Request) {
+	if a.cfg.RefreshToken == "" {
+		http.NotFound(w, r)
+		return
+	}
+	want := "Bearer " + a.cfg.RefreshToken
+	if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(want)) != 1 {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	n, err := a.scrape(r.Context())
+	switch {
+	case errors.Is(err, errBusy):
+		http.Error(w, "a scrape is already running", http.StatusConflict)
+	case err != nil:
+		a.log.Error("refresh", "err", err)
+		http.Error(w, "internal error", http.StatusInternalServerError)
+	default:
+		fmt.Fprintf(w, "ok: %d new\n", n)
+	}
+}

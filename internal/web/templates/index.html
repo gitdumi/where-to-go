@@ -1,0 +1,67 @@
+{{define "page"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bucharest events</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/htmx.min.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Bucharest events</h1>
+  <p>Upcoming events from Meetup, AllEvents and Eventbrite.</p>
+</header>
+
+<form id="filters" class="panel" hx-get="/events" hx-target="#results" hx-swap="innerHTML"
+      hx-trigger="change, keyup changed delay:300ms from:#q">
+  <input id="q" class="search" type="search" name="q" value="{{.Q.Text}}" placeholder="Search events, venues, descriptions…" aria-label="Search">
+
+  <div class="label">Categories</div>
+  <div class="chips">
+    {{range .Categories}}<label class="chip"><input type="checkbox" name="cat" value="{{.}}"{{if has $.Q.Categories .}} checked{{end}}><span>{{.}}</span></label>{{end}}
+  </div>
+
+  <div class="row">
+    <select name="when" aria-label="When">
+      {{range .Whens}}<option value="{{.Value}}"{{if eq .Value $.Q.When}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <select name="source" aria-label="Source">
+      <option value="">All sources</option>
+      {{range .Sources}}<option value="{{.}}"{{if eq . $.Q.Source}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+
+  <label class="toggle"><input type="checkbox" name="discarded" value="1"{{if .Q.ShowDiscarded}} checked{{end}}> Show discarded events instead</label>
+</form>
+
+<main id="results">{{template "results" .}}</main>
+
+<div id="feed-link" class="feed">{{template "feedlink" .}}</div>
+</div>
+</body>
+</html>{{end}}
+
+{{define "fragment"}}{{template "results" .}}<div id="feed-link" class="feed" hx-swap-oob="true">{{template "feedlink" .}}</div>{{end}}
+
+{{define "feedlink"}}<span>RSS for these filters</span>
+<input readonly value="{{.FeedURL}}" aria-label="Feed URL">
+<a href="{{.FeedURL}}">Open</a>{{end}}
+
+{{define "results"}}<p class="count">{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</p>
+{{range .Days}}<section class="day">
+<h2>{{.Label}}</h2>
+{{range .Events}}<article class="event">
+  <div class="title"><a href="{{.Event.URL}}" target="_blank" rel="noopener">{{.Event.Title}}</a></div>
+  <div class="meta">{{.When}}{{with .Event.Venue}} · {{.}}{{end}}{{with .Event.Price}} · {{.}}{{end}}</div>
+  <div class="foot">
+    {{range .Categories}}<span class="tag">{{.}}</span>{{end}}
+    <span class="src">{{.Event.Source}}</span>
+    {{if $.Q.ShowDiscarded}}<button class="act" type="button" hx-post="/events/{{.Event.ID}}/restore" hx-target="closest .event" hx-swap="outerHTML">Restore</button>
+    {{else}}<button class="act" type="button" hx-post="/events/{{.Event.ID}}/discard" hx-target="closest .event" hx-swap="outerHTML">Discard</button>{{end}}
+  </div>
+</article>
+{{end}}</section>
+{{else}}<p class="empty">{{if .Q.ShowDiscarded}}Nothing discarded.{{else}}No events match these filters.{{end}}</p>
+{{end}}{{end}}

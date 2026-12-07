@@ -1,0 +1,140 @@
+[
+  {
+    "name": "Zile și Nopți - concerte",
+    "url": "https://zilesinopti.ro/program-concerte-bucuresti/",
+    "category": "live music",
+    "subcategory": "concerts"
+  },
+  {
+    "name": "Zile și Nopți - evenimente",
+    "url": "https://zilesinopti.ro/evenimente-bucuresti/",
+    "category": "general",
+    "subcategory": "daily listings (concerts, theatre, exhibitions)"
+  },
+  {
+    "name": "iaBilet - concerte",
+    "url": "https://www.iabilet.ro/bilete-concerte/",
+    "category": "live music",
+    "subcategory": "concerts and ticketing"
+  },
+  {
+    "name": "Bilete.ro",
+    "url": "https://www.bilete.ro/",
+    "category": "live music",
+    "subcategory": "concerts and festivals"
+  },
+  {
+    "name": "Bilete.ro",
+    "url": "https://www.bilete.ro/",
+    "category": "theatre",
+    "subcategory": "ticketing"
+  },
+  {
+    "name": "Primăria Municipiului București - agenda",
+    "url": "https://bucuresti.ro/agenda",
+    "category": "exhibitions",
+    "subcategory": "museums and city institutions"
+  },
+  {
+    "name": "Primăria Municipiului București - agenda",
+    "url": "https://bucuresti.ro/agenda",
+    "category": "workshops",
+    "subcategory": "city-run workshops and kids' events"
+  },
+  {
+    "name": "Wall-Street.ro - agenda săptămânală",
+    "url": "https://www.wall-street.ro/articol/cultura/ce-poti-face-in-bucuresti-in-aceasta-saptamana.html",
+    "category": "exhibitions",
+    "subcategory": "weekly roundup"
+  },
+  {
+    "name": "Wall-Street.ro - agenda săptămânală",
+    "url": "https://www.wall-street.ro/articol/cultura/ce-poti-face-in-bucuresti-in-aceasta-saptamana.html",
+    "category": "workshops",
+    "subcategory": "weekly roundup"
+  },
+  {
+    "name": "Gandul.ro - Agenda de weekend",
+    "url": "https://www.gandul.ro/cultura/",
+    "category": "general",
+    "subcategory": "weekend agenda (films, theatre, concerts)"
+  },
+  {
+    "name": "Eventbook",
+    "url": "https://eventbook.ro/city/bucuresti",
+    "category": "nightlife",
+    "subcategory": "clubs and venues"
+  },
+  {
+    "name": "Observator.news - evenimente",
+    "url": "https://observatornews.ro/social/",
+    "category": "general",
+    "subcategory": "daily picks"
+  },
+  {
+    "name": "EVZ.ro - evenimente București",
+    "url": "https://evz.ro/evenimente-bucuresti-in-aceasta-saptamana-teatru-concerte-si-expozitii.html",
+    "category": "general",
+    "subcategory": "weekly listings (theatre, concerts, exhibitions)"
+  },
+  {
+    "name": "Control Club - program",
+    "url": "https://eventbook.ro/hall/club-control",
+    "category": "live music",
+    "subcategory": "ctrl LIVE concerts"
+  },
+  {
+    "name": "Control Club - program",
+    "url": "https://eventbook.ro/hall/club-control",
+    "category": "nightlife",
+    "subcategory": "ctrl NIGHTS club nights (18+)"
+  },
+  {
+    "name": "Expirat Club",
+    "url": "https://expirat.org",
+    "category": "live music",
+    "subcategory": "concerts"
+  },
+  {
+    "name": "Expirat Club",
+    "url": "https://expirat.org",
+    "category": "nightlife",
+    "subcategory": "weekly club nights (Mouthful!)"
+  },
+  {
+    "name": "Quantic",
+    "url": "https://quantic.pub",
+    "category": "live music",
+    "subcategory": "concerts and festivals"
+  },
+  {
+    "name": "Quantic",
+    "url": "https://quantic.pub",
+    "category": "exhibitions",
+    "subcategory": "concert photography and art openings"
+  },
+  {
+    "name": "Echoes Haus",
+    "url": "https://zilesinopti.ro/evenimente/the-expanding-edge-ep-launching-coven-clash-claiming-apollo-far-away-from-earth-echoes/",
+    "category": "live music",
+    "subcategory": "concerts and EP launches (official site not found, verify)"
+  },
+  {
+    "name": "Echoes Haus",
+    "url": "https://zilesinopti.ro/evenimente/the-expanding-edge-ep-launching-coven-clash-claiming-apollo-far-away-from-earth-echoes/",
+    "category": "workshops",
+    "subcategory": "open mic and weekly jam sessions (official site not found, verify)"
+  },
+  {
+    "name": "Londohome",
+    "url": "https://zilesinopti.ro/evenimente/serala-vin-prietenii-si-ne-tin-lectii-londohome/",
+    "category": "live music",
+    "subcategory": "open mic and solo concerts (official site not found, verify)"
+  },
+  {
+    "name": "Londohome",
+    "url": "https://zilesinopti.ro/evenimente/serala-vin-prietenii-si-ne-tin-lectii-londohome/",
+    "category": "talks",
+    "subcategory": "free Monday public lecture series (official site not found, verify)"
+  }
+]

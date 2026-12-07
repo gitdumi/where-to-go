@@ -1,0 +1,45 @@
+# Copy to config.yaml and edit. config.yaml is git-ignored.
+
+listen: ":8080"                 # the Pi serves here; reach it over Tailscale
+db_path: "/var/lib/bucharest-events/events.db"
+public_url: "http://your-pi.tailnet-name.ts.net:8080"   # used as the feed's link
+interval: 3h                    # how often to scrape
+horizon_days: 60                # only show events starting within this many days
+
+# Protects POST /refresh. Prefer setting EVENTS_REFRESH_TOKEN in the environment.
+refresh_token: ""
+
+ntfy:
+  server: "https://ntfy.sh"
+  # Anyone who knows the topic can read it. Prefer EVENTS_NTFY_TOPIC in the environment.
+  topic: ""
+
+sources:
+  - name: meetup
+    url: https://www.meetup.com/find/ro--bucharest/
+    enabled: true
+  - name: allevents
+    url: https://allevents.in/bucharest
+    enabled: true
+  - name: eventbrite
+    url: https://www.eventbrite.com/d/romania--bucharest/events/
+    enabled: true
+  - name: quantic
+    url: https://quantic.pub
+    type: tribe            # WordPress + The Events Calendar API
+    enabled: true
+
+filters:
+  include: []                   # if not empty, keep only events matching one of these
+  # Online-only events (webinars, livestreams) are listed on Eventbrite and aren't in Bucharest.
+  exclude: [karaoke, "pub crawl", webinar, virtual, livestream, online]
+
+# Each category gets its own feed at /<name>, e.g. /music.
+# Keywords are whole words, case-insensitive, matched against title and description.
+# List inflected forms yourself (e.g. "concert" does not match "concertul").
+categories:
+  music: [concert, concerte, concertul, jazz, rock, dj, festival, orchestra, orchestră, simfonic, opera, live, muzică]
+  art: [expoziție, expo, galerie, gallery, art, arta, artă, photo, fotografie, fotograf, vernisaj, design, pictură, sculptură, film, cinema]
+  theatre: [teatru, teatrul, theatre, spectacol, musical, comedy, comedie, revistă, revista]
+  tech: [developer, developers, golang, ai, hackathon, tech, coding, cloud, startup, python, data]
+  community: [meetup, networking, toastmasters, language, exchange, club]
