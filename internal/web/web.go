@@ -45,8 +45,28 @@ type Server struct {
 // New parses the embedded templates. It panics if they are invalid, which is a
 // programming error that should show up immediately.
 func New(cfg *config.Config, st *store.Store, horizon time.Duration, log *slog.Logger) *Server {
-	tmpl := template.Must(template.New("").Funcs(template.FuncMap{"has": has}).ParseFS(templateFS, "templates/*.html"))
-	return &Server{cfg: cfg, store: st, horizon: horizon, log: log, tmpl: tmpl}
+	s := &Server{cfg: cfg, store: st, horizon: horizon, log: log}
+	s.tmpl = template.Must(template.New("").Funcs(s.funcs()).ParseFS(templateFS, "templates/*.html"))
+	return s
+}
+
+// catPalette is how many category colours app.css defines (cat-0 … cat-5).
+const catPalette = 6
+
+// funcs are the template helpers. catClass gives each category its colour: the
+// categories are numbered in sorted order, so every category gets its own colour
+// until the palette wraps.
+func (s *Server) funcs() template.FuncMap {
+	index := make(map[string]int)
+	for i, name := range s.cfg.CategoryNames() {
+		index[name] = i
+	}
+	return template.FuncMap{
+		"has": has,
+		"catClass": func(name string) string {
+			return "cat-" + strconv.Itoa(index[name]%catPalette)
+		},
+	}
 }
 
 // UseDiskAssets makes the server read templates and static files from dir
@@ -62,7 +82,7 @@ func (s *Server) templates() *template.Template {
 	if s.devDir == "" {
 		return s.tmpl
 	}
-	t, err := template.New("").Funcs(template.FuncMap{"has": has}).ParseGlob(filepath.Join(s.devDir, "templates", "*.html"))
+	t, err := template.New("").Funcs(s.funcs()).ParseGlob(filepath.Join(s.devDir, "templates", "*.html"))
 	if err != nil {
 		s.log.Error("parse templates", "err", err)
 		return s.tmpl
@@ -115,16 +135,16 @@ type page struct {
 	Whens      []option
 	Days       []day
 	Count      int
-	FeedURL    string
 	HasMore    bool   // another page follows
 	NextURL    string // htmx URL that loads the next page
 }
 
 var whenLabels = []option{
-	{"", "Any time"},
+	{"", "Anytime"},
 	{"today", "Today"},
 	{"weekend", "This weekend"},
 	{"week", "Next 7 days"},
+	{"30days", "Next 30 days"},
 }
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
@@ -270,10 +290,6 @@ func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bo
 }
 
 func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOption, n int) page {
-	feedURL := s.cfg.PublicURL + "/feed.xml"
-	if enc := q.Values().Encode(); enc != "" {
-		feedURL += "?" + enc
-	}
 	start, end := pageBounds(len(events), n, s.cfg.PageSize)
 	prevLabel := ""
 	if start > 0 {
@@ -289,7 +305,6 @@ func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOp
 		Whens:      whenLabels,
 		Days:       groupByDay(events[start:end], s.cfg, prevLabel),
 		Count:      len(events),
-		FeedURL:    feedURL,
 		HasMore:    end < len(events),
 		NextURL:    "/events/more?" + next.Encode(),
 	}

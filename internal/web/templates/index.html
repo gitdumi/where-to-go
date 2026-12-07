@@ -1,125 +1,306 @@
 {{define "page"}}<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bucharest events</title>
-<link rel="stylesheet" href="/static/app.css">
-<link rel="stylesheet" href="/static/tom-select.css">
-<script src="/static/htmx.min.js" defer></script>
-<script src="/static/tom-select.complete.min.js" defer></script>
-</head>
-<body class="min-h-screen bg-base-200 text-base-content">
-<div class="mx-auto max-w-3xl px-4 py-8">
-  <header class="mb-6">
-    <h1 class="text-3xl font-bold">Bucharest events</h1>
-    <p class="text-base-content/70">Upcoming events from Meetup, AllEvents and Eventbrite.</p>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bucharest events</title>
+    <link rel="stylesheet" href="/static/tom-select.css" />
+    <link rel="stylesheet" href="/static/app.css" />
+    <script src="/static/htmx.min.js" defer></script>
+    <script src="/static/tom-select.complete.min.js" defer></script>
+  </head>
+  <body class="h-dvh overflow-hidden bg-base-200 text-base-content">
+    <div class="mx-auto flex h-full max-w-5xl flex-col px-4 pb-6">
+      <form
+        id="filters"
+        class="flex min-h-0 flex-1 flex-col"
+        hx-get="/events"
+        hx-target="#results"
+        hx-swap="innerHTML"
+        hx-trigger="change, keyup changed delay:300ms from:#q"
+      >
+        <div class="shrink-0 -mx-6 bg-base-200 px-6 pt-4">
+          <header class="mb-4">
+            <h1 class="text-3xl font-bold">where do we go?</h1>
+          </header>
 
-  <form id="filters" class="card border border-base-300 bg-base-100 shadow-sm" hx-get="/events" hx-target="#results" hx-swap="innerHTML" hx-trigger="change, keyup changed delay:300ms from:#q">
-    <div class="card-body gap-4 p-4">
-      <input id="q" name="q" type="search" value="{{.Q.Text}}" placeholder="Search events, venues, descriptions…" aria-label="Search" class="input w-full">
-
-      <fieldset>
-        <legend class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60">Categories</legend>
-        <div class="flex flex-wrap gap-2">
-          {{range .Categories}}<label class="btn btn-sm btn-outline capitalize has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-content">
-            <input type="checkbox" class="sr-only" name="cat" value="{{.}}"{{if has $.Q.Categories .}} checked{{end}}>{{.}}</label>{{end}}
+          <div
+            id="search-card"
+            class="card overflow-hidden border border-base-300 bg-base-100 shadow-sm"
+          >
+            <div class="brand-bar" aria-hidden="true"></div>
+            <div class="card-body p-4">
+              <input
+                id="q"
+                name="q"
+                type="search"
+                value="{{.Q.Text}}"
+                placeholder="Search events, venues, descriptions…"
+                aria-label="Search"
+                class="input w-full"
+              />
+            </div>
+          </div>
         </div>
-      </fieldset>
 
-      <div class="grid gap-2 sm:grid-cols-3">
-        <select name="when" aria-label="When" class="select w-full">
-          {{range .Whens}}<option value="{{.Value}}"{{if eq .Value $.Q.When}} selected{{end}}>{{.Label}}</option>{{end}}
-        </select>
-        <select id="venue" name="venue" aria-label="Venue">
-          <option value="">All venues</option>
-          {{range .Venues}}<option value="{{.Name}}"{{if eq .Name $.Q.Venue}} selected{{end}}>{{.Name}}{{if .Count}} ({{.Count}}){{end}}</option>{{end}}
-        </select>
-        <select name="source" aria-label="Source" class="select w-full">
-          <option value="">All sources</option>
-          {{range .Sources}}<option value="{{.}}"{{if eq . $.Q.Source}} selected{{end}}>{{.}}</option>{{end}}
-        </select>
-      </div>
+        <div class="mt-4 flex min-h-0 flex-1 flex-col gap-4 sm:flex-row">
+          <aside
+            id="filter-panel"
+            data-collapsed
+            class="card max-h-[40vh] w-full shrink-0 overflow-y-auto overscroll-contain border border-base-300 bg-base-100 shadow-sm sm:max-h-none sm:w-64 sm:overflow-hidden"
+          >
+            <!-- Phones only: collapses the filters to this header to give the results room. -->
+            <button
+              id="panel-toggle"
+              type="button"
+              aria-controls="filter-panel"
+              aria-expanded="false"
+              class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold sm:hidden"
+            >
+              <span>Filters</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div class="card-body gap-4 p-4 pt-0 sm:h-full sm:overflow-y-auto sm:pt-4">
+              <p id="event-count" class="grow-0 text-sm text-base-content/70">
+                {{template "countText" .}}
+              </p>
+              <fieldset class="panel-section">
+                <legend
+                  class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60"
+                >
+                  Categories
+                </legend>
+                <div class="flex flex-wrap gap-2">
+                  {{range .Categories}}<label class="btn btn-sm cat-chip {{catClass .}} capitalize">
+                    <input
+                      type="checkbox"
+                      class="sr-only"
+                      name="cat"
+                      value="{{.}}"
+                      {{if
+                      has
+                      $.Q.Categories
+                      .}}
+                      checked{{end}}
+                    />{{.}}</label
+                  >{{end}}
+                </div>
+              </fieldset>
 
-      <label class="label cursor-pointer justify-start gap-3">
-        <input type="checkbox" class="toggle toggle-sm" name="discarded" value="1"{{if .Q.ShowDiscarded}} checked{{end}}>
-        <span class="text-sm">Show discarded events instead</span>
-      </label>
+              <div class="panel-section flex flex-col gap-2">
+                <select name="when" aria-label="When" class="select w-full">
+                  <option value="" disabled hidden{{if not .Q.When}} selected{{end}}>When?</option>
+                  {{range .Whens}}
+                  <option value="{{.Value}}" {{if and (ne .Value "") (eq .Value $.Q.When)}} selected{{end}}>
+                    {{.Label}}
+                  </option>
+                  {{end}}
+                </select>
+                <select id="venue" name="venue" aria-label="Venue">
+                  <option value="">Where?</option>
+                  {{range .Venues}}
+                  <option value="{{.Name}}" {{if eq .Name $.Q.Venue}} selected{{end}}>
+                    {{.Name}}{{if .Count}} ({{.Count}}){{end}}
+                  </option>
+                  {{end}}
+                </select>
+                <select
+                  name="source"
+                  aria-label="Source"
+                  class="select w-full"
+                >
+                  <option value="" disabled hidden{{if not .Q.Source}} selected{{end}}>Source</option>
+                  <option value="">All sources</option>
+                  {{range .Sources}}
+                  <option value="{{.}}" {{if eq . $.Q.Source}} selected{{end}}>{{.}}</option>
+                  {{end}}
+                </select>
+              </div>
+
+              <div class="panel-section mt-auto flex flex-col gap-2 border-t border-base-300 pt-4">
+                <label
+                  class="label cursor-pointer items-start justify-start gap-3 whitespace-normal"
+                >
+                  <input
+                    type="checkbox"
+                    class="toggle toggle-sm"
+                    name="discarded"
+                    value="1"
+                    {{if
+                    .Q.ShowDiscarded}}
+                    checked{{end}}
+                  />
+                  <span class="text-sm">Show discarded events instead</span>
+                </label>
+                <button id="clear-filters" type="button" class="btn btn-ghost btn-sm w-full">
+                  Clear all filters
+                </button>
+              </div>
+            </div>
+          </aside>
+
+          <div
+            class="results-box min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-box border border-base-300 bg-base-100"
+          >
+            <main id="results" class="pb-4">{{template "results" .}}</main>
+          </div>
+        </div>
+      </form>
     </div>
-  </form>
 
-  <main id="results" class="mt-6">{{template "results" .}}</main>
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var venue = document.getElementById("venue");
+        if (!venue || !window.TomSelect) return;
+        var ts = new TomSelect(venue, {
+          create: false,
+          maxOptions: 500,
+          // Open the menu on <body> so the filter card cannot clip it.
+          dropdownParent: "body",
+          plugins: { clear_button: { title: "Clear venue" } },
+          // The list shows counts; the selected venue shows just its name.
+          render: {
+            item: function (data, escape) {
+              return "<div>" + escape(data.text.replace(/ \(\d+\)$/, "")) + "</div>";
+            },
+          },
+          onChange: function () {
+            // Tom Select's change event does not reach the form, so tell htmx directly.
+            htmx.trigger(document.getElementById("filters"), "change");
+          },
+        });
 
-  <div id="feed-link" class="mt-8 border-t border-base-300 pt-4">{{template "feedlink" .}}</div>
-</div>
+        // Clear all filters: blank every filter control, then ask htmx for the
+        // unfiltered results. The form's own reset would restore the values the
+        // page was rendered with, so each control is cleared by hand.
+        document.getElementById("clear-filters").addEventListener("click", function () {
+          var form = document.getElementById("filters");
+          form.querySelector("#q").value = "";
+          form.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
+            box.checked = false;
+          });
+          form.querySelector('select[name="when"]').selectedIndex = 0;
+          form.querySelector('select[name="source"]').selectedIndex = 0;
+          ts.clear(true);
+          htmx.trigger(form, "change");
+        });
 
-<script>
-document.addEventListener("DOMContentLoaded", function () {
-  var venue = document.getElementById("venue");
-  if (!venue || !window.TomSelect) return;
-  var ts = new TomSelect(venue, {
-    create: false,
-    maxOptions: 500,
-    // Open the menu on <body> so the filter card cannot clip it.
-    dropdownParent: "body",
-    plugins: { clear_button: { title: "Clear venue" } },
-    onChange: function () {
-      // Tom Select's change event does not reach the form, so tell htmx directly.
-      htmx.trigger(document.getElementById("filters"), "change");
-    }
-  });
-
-  // Enter picks the highlighted venue. It never adds a line break or submits the
-  // form, which would leave the search box with a newline in it.
-  ts.control_input.addEventListener("keydown", function (e) {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    e.stopImmediatePropagation();
-    var active = ts.dropdown_content.querySelector(".option.active");
-    if (active) {
-      ts.setValue(active.getAttribute("data-value"));
-      ts.close();
-      ts.blur();
-    }
-  }, true);
-});
-</script>
-</body>
-</html>{{end}}
-
-{{define "fragment"}}{{template "results" .}}<div id="feed-link" class="mt-8 border-t border-base-300 pt-4" hx-swap-oob="true">{{template "feedlink" .}}</div>{{end}}
-
-{{define "feedlink"}}<p class="mb-2 text-sm text-base-content/70">RSS for these filters</p>
-<div class="join w-full">
-  <input readonly class="input input-sm join-item w-full" value="{{.FeedURL}}" aria-label="Feed URL">
-  <a class="btn btn-sm join-item" href="{{.FeedURL}}">Open</a>
-</div>{{end}}
-
-{{define "results"}}<p class="mb-2 text-sm text-base-content/70">{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</p>
-{{if .Days}}{{template "days" .}}{{else}}<p class="py-12 text-center text-base-content/60">{{if .Q.ShowDiscarded}}Nothing discarded.{{else}}No events match these filters.{{end}}</p>{{end}}
-{{template "sentinel" .}}{{end}}
-
-{{define "moreResults"}}{{template "days" .}}{{template "sentinel" .}}{{end}}
-
-{{define "days"}}{{range .Days}}<section class="mb-6">
-  {{if not .Continued}}<h2 class="mb-2 text-sm font-semibold uppercase tracking-wide text-base-content/60">{{.Label}}</h2>{{end}}
-  <div class="flex flex-col gap-3">
-  {{range .Events}}<article class="event card card-side border border-base-300 bg-base-100 shadow-sm">
-    {{with .Event.Image}}<figure class="w-24 shrink-0 sm:w-28"><img src="{{.}}" alt="" loading="lazy" referrerpolicy="no-referrer" class="h-full w-full object-cover"></figure>{{end}}
-    <div class="card-body min-w-0 gap-1 p-4">
-      <h3 class="text-base font-semibold"><a class="link link-hover" href="{{.Event.URL}}" target="_blank" rel="noopener">{{.Event.Title}}</a></h3>
-      <p class="text-sm text-base-content/70">{{.When}}{{with .Event.Venue}} · {{.}}{{end}}{{with .Event.Price}} · {{.}}{{end}}</p>
-      <div class="mt-1 flex flex-wrap items-center gap-2">
-        {{range .Categories}}<span class="badge badge-soft badge-primary badge-sm capitalize">{{.}}</span>{{end}}
-        <span class="text-xs text-base-content/50">{{.Event.Source}}</span>
-        {{if $.Q.ShowDiscarded}}<button class="btn btn-xs btn-ghost ml-auto" type="button" hx-post="/events/{{.Event.ID}}/restore" hx-target="closest .event" hx-swap="outerHTML">Restore</button>
-        {{else}}<button class="btn btn-xs btn-ghost ml-auto" type="button" hx-post="/events/{{.Event.ID}}/discard" hx-target="closest .event" hx-swap="outerHTML">Discard</button>{{end}}
+        // Enter picks the highlighted venue. It never adds a line break or submits the
+        // form, which would leave the search box with a newline in it.
+        ts.control_input.addEventListener(
+          "keydown",
+          function (e) {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            var active = ts.dropdown_content.querySelector(".option.active");
+            if (active) {
+              ts.setValue(active.getAttribute("data-value"));
+              ts.close();
+              ts.blur();
+            }
+          },
+          true,
+        );
+      });
+    </script>
+    <script>
+      // Phones: the filter panel's header button opens and closes the filters.
+      document.addEventListener("DOMContentLoaded", function () {
+        var panel = document.getElementById("filter-panel");
+        var toggle = document.getElementById("panel-toggle");
+        toggle.addEventListener("click", function () {
+          var collapsed = panel.toggleAttribute("data-collapsed");
+          toggle.setAttribute("aria-expanded", String(!collapsed));
+          toggle.lastElementChild.textContent = collapsed ? "▾" : "▴";
+        });
+      });
+    </script>
+  </body>
+</html>
+{{end}} {{define "countText"}}{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}}
+discarded{{end}}{{end}} {{define "fragment"}}{{template "results" .}}
+<p id="event-count" hx-swap-oob="true" class="grow-0 text-sm text-base-content/70">
+  {{template "countText" .}}
+</p>
+{{end}} {{define "results"}} {{if .Days}}{{template "days" .}}{{else}}
+<p class="py-12 text-center text-base-content/60">
+  {{if .Q.ShowDiscarded}}Nothing discarded.{{else}}No events match these filters.{{end}}
+</p>
+{{end}} {{template "sentinel" .}}{{end}} {{define "moreResults"}}{{template "days" .}}{{template
+"sentinel" .}}{{end}} {{define "days"}}{{range .Days}}
+<section class="mb-4">
+  {{if not .Continued}}
+  <h2
+    class="sticky top-0 z-10 bg-base-100 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-base-content/60 shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
+  >
+    {{.Label}}
+  </h2>
+  {{end}}
+  <div class="flex flex-col gap-3 px-4 pt-3">
+    {{range .Events}}
+    <article class="event card card-side border border-base-300 bg-base-100 shadow-sm">
+      {{with .Event.Image}}
+      <figure class="w-24 shrink-0 sm:w-28">
+        <img
+          src="{{.}}"
+          alt=""
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          class="h-full w-full object-cover"
+        />
+      </figure>
+      {{end}}
+      <div class="card-body min-w-0 gap-1 p-4">
+        <h3 class="text-base font-semibold">
+          <a class="link link-hover" href="{{.Event.URL}}" target="_blank" rel="noopener"
+            >{{.Event.Title}}</a
+          >
+        </h3>
+        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
+          <span>{{.When}}</span>
+          {{with .Event.Venue}}<span
+            class="rounded-md bg-rp-pine/15 px-1.5 py-0.5 font-bold text-rp-pine"
+            >{{.}}</span
+          >{{end}} {{with .Event.Price}}<span class="font-bold text-rp-love">{{.}}</span>{{end}}
+        </p>
+        <div class="mt-1 flex flex-wrap items-center gap-2">
+          {{range .Categories}}<span class="badge badge-sm cat-tag {{catClass .}} capitalize"
+            >{{.}}</span
+          >{{end}}
+          <span class="text-xs text-base-content/50">{{.Event.Source}}</span>
+          {{if $.Q.ShowDiscarded}}<button
+            class="btn btn-xs btn-ghost ml-auto"
+            type="button"
+            hx-post="/events/{{.Event.ID}}/restore"
+            hx-target="closest .event"
+            hx-swap="outerHTML"
+          >
+            Restore
+          </button>
+          {{else}}<button
+            class="btn btn-xs btn-ghost ml-auto"
+            type="button"
+            hx-post="/events/{{.Event.ID}}/discard"
+            hx-target="closest .event"
+            hx-swap="outerHTML"
+          >
+            Discard</button
+          >{{end}}
+        </div>
       </div>
-    </div>
-  </article>
-  {{end}}</div>
+    </article>
+    {{end}}
+  </div>
 </section>
+{{end}}{{end}} {{define "sentinel"}}{{if .HasMore}}
+<div
+  class="sentinel py-6 text-center text-sm text-base-content/60"
+  hx-get="{{.NextURL}}"
+  hx-trigger="intersect once"
+  hx-target="this"
+  hx-swap="outerHTML"
+>
+  <span class="loading-text">Loading more…</span>
+</div>
 {{end}}{{end}}
-
-{{define "sentinel"}}{{if .HasMore}}<div class="py-6 text-center text-sm text-base-content/60" hx-get="{{.NextURL}}" hx-trigger="revealed" hx-swap="outerHTML">Loading more…</div>{{end}}{{end}}

@@ -17,7 +17,7 @@ type Query struct {
 	Categories []string // OR: an event matches if it is in any of these
 	Source     string   // exact match on the source name
 	Venue      string   // venue name, matched case-insensitively
-	When       string   // "", "today", "weekend" or "week"
+	When       string   // "", "today", "weekend", "week" or "30days"
 	Text       string   // case-insensitive substring of title, description or venue
 
 	// ShowDiscarded selects the discarded events instead of the others. The
@@ -26,7 +26,7 @@ type Query struct {
 }
 
 // Whens lists the valid values of Query.When.
-var Whens = []string{"", "today", "weekend", "week"}
+var Whens = []string{"", "today", "weekend", "week", "30days"}
 
 // Parse reads a Query from URL parameters: cat (repeatable), source, when and q.
 // Unknown categories and unknown when values are ignored.
@@ -128,6 +128,8 @@ func window(when string, now time.Time) (time.Time, time.Time) {
 			sat = day.AddDate(0, 0, -1)
 		}
 		return sat, sat.AddDate(0, 0, 2)
+	case "30days":
+		return now, now.AddDate(0, 0, 30)
 	default: // "week"
 		return now, now.AddDate(0, 0, 7)
 	}

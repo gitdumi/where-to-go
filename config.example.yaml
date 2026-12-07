@@ -1,14 +1,14 @@
 # Copy to config.yaml and edit. config.yaml is git-ignored.
-
-listen: ":8080"                 # the Pi serves here; reach it over Tailscale
-db_path: "/var/lib/bucharest-events/events.db"
-public_url: "http://your-pi.tailnet-name.ts.net:8080"   # used as the feed's link
-interval: 3h                    # how often to scrape
-horizon_days: 60                # only show events starting within this many days
-page_size: 20                   # events per page on the web page; more load as you scroll
+listen: ":8080" # the Pi serves here; reach it over Tailscale
+db_path: "events.db"
+# public_url: "http://your-pi.tailnet-name.ts.net:8080" # used as the feed's link
+interval: 3h # how often to scrape
+horizon_days: 60 # only show events starting within this many days
 
 # Protects POST /refresh. Prefer setting EVENTS_REFRESH_TOKEN in the environment.
 refresh_token: ""
+
+page_size: 20
 
 ntfy:
   server: "https://ntfy.sh"
@@ -28,7 +28,7 @@ sources:
     enabled: false
   - name: quantic
     url: https://quantic.pub
-    type: tribe            # WordPress + The Events Calendar API
+    type: tribe # WordPress + The Events Calendar API
     enabled: true
   # Scraped from HTML. Slower: about one request per second, cached for 24 hours.
   - name: eventbook
@@ -41,7 +41,7 @@ sources:
     enabled: true
 
 filters:
-  include: []                   # if not empty, keep only events matching one of these
+  include: [] # if not empty, keep only events matching one of these
   # Online-only events (webinars, livestreams) are listed on Eventbrite and aren't in Bucharest.
   exclude: [karaoke, "pub crawl", webinar, virtual, livestream, online]
 
@@ -49,8 +49,40 @@ filters:
 # Keywords are whole words, case-insensitive, matched against title and description.
 # List inflected forms yourself (e.g. "concert" does not match "concertul").
 categories:
-  music: [concert, concerte, concertul, jazz, rock, dj, festival, orchestra, orchestră, simfonic, opera, live, muzică]
-  art: [expoziție, expo, galerie, gallery, art, arta, artă, photo, fotografie, fotograf, vernisaj, design, pictură, sculptură, film, cinema]
-  theatre: [teatru, teatrul, theatre, spectacol, musical, comedy, comedie, revistă, revista]
-  tech: [developer, developers, golang, ai, hackathon, tech, coding, cloud, startup, python, data]
+  music:
+    [
+      concert,
+      concerte,
+      concertul,
+      jazz,
+      rock,
+      festival,
+      live,
+      muzică,
+      music,
+      jam,
+      jam session,
+      jam-session,
+    ]
+  art:
+    [
+      expoziție,
+      expo,
+      galerie,
+      gallery,
+      art,
+      arta,
+      artă,
+      photo,
+      fotografie,
+      fotograf,
+      vernisaj,
+      design,
+      pictură,
+      sculptură,
+    ]
+  film: [film, cinema]
+  photo: [photo, fotografie, fotograf, vernisaj, expo, expoziție]
   community: [meetup, networking, toastmasters, language, exchange, club]
+  # theatre: [teatru, teatrul, theatre, spectacol, musical, comedy, comedie, revistă, revista]
+  # tech: [developer, developers, golang, ai, hackathon, tech, coding, cloud, startup, python, data]

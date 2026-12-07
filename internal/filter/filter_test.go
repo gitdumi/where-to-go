@@ -115,6 +115,9 @@ func TestWhenWindows(t *testing.T) {
 		{"week", at(19, 9), true},      // before the same time next week
 		{"week", at(19, 12), false},
 		{"week", at(20, 12), false},
+		{"30days", at(12, 20), true},
+		{"30days", at(31, 20), true},  // still within 30 days of Saturday morning
+		{"30days", at(11, 20), false}, // before now
 	}
 	for _, c := range cases {
 		q := Query{When: c.when}

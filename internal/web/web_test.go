@@ -68,13 +68,13 @@ func do(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-func TestPageShowsFiltersAndFeedLink(t *testing.T) {
+func TestPageShowsFilters(t *testing.T) {
 	rec := do(t, testHandler(t), "/")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Jazz night", "Photo show", `name="cat"`, `value="music"`, "http://pi.example:8080/feed.xml", "/static/htmx.min.js"} {
+	for _, want := range []string{"Jazz night", "Photo show", `name="cat"`, `value="music"`, "/static/htmx.min.js"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page missing %q", want)
 		}
@@ -89,9 +89,6 @@ func TestFragmentFiltersAndPushesURL(t *testing.T) {
 	}
 	if strings.Contains(body, "<html") {
 		t.Error("fragment should not be a full page")
-	}
-	if !strings.Contains(body, `hx-swap-oob="true"`) {
-		t.Error("fragment should update the feed link out of band")
 	}
 	if got := rec.Header().Get("HX-Push-Url"); got != "/?cat=music" {
 		t.Errorf("HX-Push-Url = %q, want /?cat=music", got)
@@ -205,7 +202,8 @@ func TestDiscardControlsRendered(t *testing.T) {
 func TestVenueDropdownAndFilter(t *testing.T) {
 	h := testHandler(t) // "Jazz night" is at "Control", "Photo show" has no venue
 	page := do(t, h, "/").Body.String()
-	if !strings.Contains(page, `<option value="Control">Control (1)</option>`) {
+	// The option may be split over lines in the template, so check its parts.
+	if !strings.Contains(page, `<option value="Control"`) || !strings.Contains(page, "Control (1)") {
 		t.Errorf("venue list should offer Control with its count:\n%s", page)
 	}
 	if !strings.Contains(page, `<select id="venue" name="venue"`) {

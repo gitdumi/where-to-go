@@ -222,7 +222,7 @@ func (s *site) fetchDetail(ctx context.Context, u string) (event.Event, string, 
 		Venue:       venue,
 		URL:         link,
 		Price:       price(obj["offers"]),
-		Image:       resolve(base, firstString(obj["image"])),
+		Image:       imageSource(resolve(base, firstString(obj["image"]))),
 		Description: plain(str(obj["description"])),
 		Source:      s.name,
 	}, locality, street, nil
@@ -325,6 +325,26 @@ func resolve(base *url.URL, ref string) string {
 		return ""
 	}
 	return u.String()
+}
+
+// imageSource unwraps an image CDN proxy URL, such as
+// https://imgcdn.example/<key>/<options>/https%3A%2F%2Fsite.example%2Fimg.jpg,
+// back to the original image. iabilet's markup uses these, and the proxy returns
+// HTTP 400 for some of them, while the original image loads. Other URLs are
+// returned unchanged.
+// proxyMarker finds the encoded original address in a proxy URL, in either case.
+var proxyMarker = regexp.MustCompile(`(?i)/https%3A%2F%2F`)
+
+func imageSource(u string) string {
+	loc := proxyMarker.FindStringIndex(u)
+	if loc == nil {
+		return u
+	}
+	orig, err := url.PathUnescape(u[loc[0]+1:])
+	if err != nil || !strings.HasPrefix(orig, "https://") {
+		return u
+	}
+	return orig
 }
 
 // parseEventTime accepts RFC 3339 timestamps and date-only values. Date-only
