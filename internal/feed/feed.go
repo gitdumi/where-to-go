@@ -3,6 +3,9 @@ package feed
 
 import (
 	"fmt"
+	"mime"
+	"net/url"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -69,10 +72,26 @@ func RSS(title, link, description string, events []event.Event) (string, error) 
 			Link:        &feeds.Link{Href: e.URL},
 			Description: itemDescription(e),
 			Created:     e.FirstSeen,
+			Enclosure:   enclosure(e),
 		})
 	}
 
 	return f.ToRss()
+}
+
+// enclosure attaches the event image, which feed readers show as a picture.
+// The type comes from the file extension and defaults to JPEG.
+func enclosure(e event.Event) *feeds.Enclosure {
+	if e.Image == "" {
+		return nil
+	}
+	typ := "image/jpeg"
+	if u, err := url.Parse(e.Image); err == nil {
+		if t := mime.TypeByExtension(path.Ext(u.Path)); strings.HasPrefix(t, "image/") {
+			typ = t
+		}
+	}
+	return &feeds.Enclosure{Url: e.Image, Type: typ, Length: "0"}
 }
 
 // formatWhen shows a date only when the source gave no time of day (midnight

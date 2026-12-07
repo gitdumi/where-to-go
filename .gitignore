@@ -1,0 +1,19 @@
+# Build output
+bin/
+
+# Local config and data. config.example.yaml is the committed template.
+config.yaml
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+
+# Node tools (only used to build the CSS)
+node_modules/
+
+# macOS and editors
+.DS_Store
+.idea/
+.vscode/
+.env

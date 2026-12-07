@@ -13,6 +13,7 @@ import (
 
 	"bucharest-events/internal/config"
 	"bucharest-events/internal/event"
+	"bucharest-events/internal/feed"
 	"bucharest-events/internal/store"
 )
 
@@ -73,7 +74,7 @@ func TestPageShowsFiltersAndFeedLink(t *testing.T) {
 		t.Fatalf("status %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Jazz night", "Photo show", `name="cat" value="music"`, "http://pi.example:8080/feed.xml", "/static/htmx.min.js"} {
+	for _, want := range []string{"Jazz night", "Photo show", `name="cat"`, `value="music"`, "http://pi.example:8080/feed.xml", "/static/htmx.min.js"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page missing %q", want)
 		}
@@ -137,10 +138,10 @@ func TestStaticHTMX(t *testing.T) {
 
 func TestStylesheetServedAndLinked(t *testing.T) {
 	h := testHandler(t)
-	if rec := do(t, h, "/static/style.css"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "--accent") {
+	if rec := do(t, h, "/static/app.css"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ".btn") {
 		t.Errorf("stylesheet: status %d", rec.Code)
 	}
-	if body := do(t, h, "/").Body.String(); !strings.Contains(body, `href="/static/style.css"`) {
+	if body := do(t, h, "/").Body.String(); !strings.Contains(body, `href="/static/app.css"`) || !strings.Contains(body, `href="/static/tom-select.css"`) {
 		t.Error("page does not link the stylesheet")
 	}
 }
@@ -198,5 +199,70 @@ func TestDiscardControlsRendered(t *testing.T) {
 	body := do(t, testHandler(t), "/events").Body.String()
 	if !strings.Contains(body, `hx-post="/events/`) || !strings.Contains(body, "/discard") {
 		t.Error("cards should have a discard button")
+	}
+}
+
+func TestVenueDropdownAndFilter(t *testing.T) {
+	h := testHandler(t) // "Jazz night" is at "Control", "Photo show" has no venue
+	page := do(t, h, "/").Body.String()
+	if !strings.Contains(page, `<option value="Control">Control (1)</option>`) {
+		t.Errorf("venue list should offer Control with its count:\n%s", page)
+	}
+	if !strings.Contains(page, `<select id="venue" name="venue"`) {
+		t.Errorf("venue should be a searchable input bound to the list:\n%s", page)
+	}
+
+	body := do(t, h, "/events?venue=control").Body.String()
+	if !strings.Contains(body, "Jazz night") || strings.Contains(body, "Photo show") {
+		t.Errorf("venue filter wrong:\n%s", body)
+	}
+
+	feedBody := do(t, h, "/feed.xml?venue=Control").Body.String()
+	if !strings.Contains(feedBody, "Jazz night") || strings.Contains(feedBody, "Photo show") {
+		t.Errorf("feed venue filter wrong:\n%s", feedBody)
+	}
+}
+
+func TestPaginationBounds(t *testing.T) {
+	cases := []struct{ total, n, size, lo, hi int }{
+		{25, 1, 10, 0, 10},
+		{25, 3, 10, 20, 25},
+		{25, 4, 10, 25, 25},
+		{25, 99999999999, 10, 25, 25},
+		{0, 1, 10, 0, 0},
+		{5, 1, 0, 0, 5}, // size 0 means no paging
+	}
+	for _, c := range cases {
+		lo, hi := pageBounds(c.total, c.n, c.size)
+		if lo != c.lo || hi != c.hi {
+			t.Errorf("pageBounds(%d,%d,%d) = %d,%d want %d,%d", c.total, c.n, c.size, lo, hi, c.lo, c.hi)
+		}
+	}
+}
+
+func TestGroupByDayContinuesAcrossPages(t *testing.T) {
+	cfg := &config.Config{}
+	day := time.Date(2026, 12, 9, 20, 0, 0, 0, feed.Bucharest)
+	evs := []event.Event{{Title: "a", Start: day}, {Title: "b", Start: day.Add(time.Hour)}}
+	days := groupByDay(evs, cfg, dayLabel(day))
+	if len(days) != 1 || !days[0].Continued {
+		t.Errorf("first group should be continued from the previous page: %+v", days)
+	}
+	if days = groupByDay(evs, cfg, ""); days[0].Continued {
+		t.Error("first page should show its heading")
+	}
+}
+
+func TestMoreEndpointLoadsNextPageWithoutURLChange(t *testing.T) {
+	h := testHandler(t)
+	rec := do(t, h, "/events/more?page=2")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if rec.Header().Get("HX-Push-Url") != "" {
+		t.Error("loading more must not change the browser URL")
+	}
+	if strings.Contains(rec.Body.String(), "hx-get") {
+		t.Error("no further page should be offered past the end")
 	}
 }

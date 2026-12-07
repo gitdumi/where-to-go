@@ -2,6 +2,7 @@ package feed
 
 import (
 	"encoding/xml"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,5 +95,20 @@ func TestFormatWhen(t *testing.T) {
 		if got := FormatWhen(c.start, c.end); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
+	}
+}
+
+func TestRSSIncludesImageEnclosure(t *testing.T) {
+	withImg := event.Event{ID: "a", Title: "With", URL: "https://x.test/a", Image: "https://img.test/p.png", FirstSeen: time.Unix(1, 0)}
+	noImg := event.Event{ID: "b", Title: "Without", URL: "https://x.test/b", FirstSeen: time.Unix(2, 0)}
+	out, err := RSS("t", "https://x.test", "d", []event.Event{withImg, noImg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `<enclosure url="https://img.test/p.png" length="0" type="image/png"`) {
+		t.Errorf("image enclosure missing or wrong type:\n%s", out)
+	}
+	if strings.Count(out, "<enclosure") != 1 {
+		t.Errorf("want exactly one enclosure, got:\n%s", out)
 	}
 }

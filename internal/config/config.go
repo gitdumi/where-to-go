@@ -22,6 +22,7 @@ type Config struct {
 	PublicURL    string              `yaml:"public_url"`    // used as the feed's link
 	Interval     time.Duration       `yaml:"interval"`      // how often to scrape, e.g. "3h"
 	HorizonDays  int                 `yaml:"horizon_days"`  // show events starting within this many days
+	PageSize     int                 `yaml:"page_size"`     // events per page on the browser page; more load on scroll
 	RefreshToken string              `yaml:"refresh_token"` // enables POST /refresh when set; env EVENTS_REFRESH_TOKEN overrides
 	Ntfy         Ntfy                `yaml:"ntfy"`
 	Sources      []Source            `yaml:"sources"`
@@ -100,6 +101,9 @@ func (c *Config) applyDefaults() {
 	if c.HorizonDays == 0 {
 		c.HorizonDays = 60
 	}
+	if c.PageSize == 0 {
+		c.PageSize = 20
+	}
 	if c.Ntfy.Server == "" {
 		c.Ntfy.Server = "https://ntfy.sh"
 	}
@@ -120,6 +124,9 @@ func (c *Config) validate() error {
 	}
 	if c.HorizonDays <= 0 {
 		return fmt.Errorf("horizon_days must be positive")
+	}
+	if c.PageSize <= 0 {
+		return fmt.Errorf("page_size must be positive")
 	}
 
 	seen := make(map[string]bool)
@@ -252,11 +259,24 @@ func (c *Config) CategoryNames() []string {
 	return names
 }
 
-// SourceNames returns the names of all configured sources.
+// SourceNames returns the names of the enabled sources.
 func (c *Config) SourceNames() []string {
 	names := make([]string, 0, len(c.Sources))
 	for _, s := range c.Sources {
-		names = append(names, s.Name)
+		if s.Enabled {
+			names = append(names, s.Name)
+		}
 	}
 	return names
+}
+
+// SourceEnabled reports whether a source with this name is enabled. Events
+// stored from a disabled source are hidden, even though they remain in the database.
+func (c *Config) SourceEnabled(name string) bool {
+	for _, s := range c.Sources {
+		if s.Name == name {
+			return s.Enabled
+		}
+	}
+	return false
 }

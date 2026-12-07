@@ -16,6 +16,7 @@ import (
 type Query struct {
 	Categories []string // OR: an event matches if it is in any of these
 	Source     string   // exact match on the source name
+	Venue      string   // venue name, matched case-insensitively
 	When       string   // "", "today", "weekend" or "week"
 	Text       string   // case-insensitive substring of title, description or venue
 
@@ -32,6 +33,7 @@ var Whens = []string{"", "today", "weekend", "week"}
 func Parse(v url.Values, cfg *config.Config) Query {
 	q := Query{
 		Source:        strings.TrimSpace(v.Get("source")),
+		Venue:         strings.TrimSpace(v.Get("venue")),
 		Text:          strings.TrimSpace(v.Get("q")),
 		ShowDiscarded: v.Get("discarded") == "1",
 	}
@@ -56,6 +58,9 @@ func (q Query) Values() url.Values {
 	}
 	if q.Source != "" {
 		v.Set("source", q.Source)
+	}
+	if q.Venue != "" {
+		v.Set("venue", q.Venue)
 	}
 	if q.When != "" {
 		v.Set("when", q.When)
@@ -85,6 +90,9 @@ func (q Query) Match(cfg *config.Config, e event.Event, now time.Time) bool {
 		}
 	}
 	if q.Source != "" && e.Source != q.Source {
+		return false
+	}
+	if q.Venue != "" && !strings.EqualFold(strings.TrimSpace(e.Venue), q.Venue) {
 		return false
 	}
 	if q.Text != "" {

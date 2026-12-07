@@ -123,3 +123,19 @@ func TestWhenWindows(t *testing.T) {
 		}
 	}
 }
+
+func TestVenueFilter(t *testing.T) {
+	cfg := testConfig(t)
+	jazz := event.Event{Title: "Jazz night", Source: "meetup", Venue: "Control Club", Start: saturdayMorning.Add(4 * time.Hour)}
+	q := Query{Venue: "control club"} // case-insensitive
+	if !q.Match(cfg, jazz, saturdayMorning) {
+		t.Error("venue should match case-insensitively")
+	}
+	if (Query{Venue: "Quantic"}).Match(cfg, jazz, saturdayMorning) {
+		t.Error("different venue should not match")
+	}
+	parsed := Parse(url.Values{"venue": {" Quantic "}}, cfg)
+	if parsed.Venue != "Quantic" || parsed.Values().Get("venue") != "Quantic" {
+		t.Errorf("venue round trip: %+v", parsed)
+	}
+}

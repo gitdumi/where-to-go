@@ -42,6 +42,19 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Ntfy.Server != "https://ntfy.sh" {
 		t.Errorf("ntfy server default: %q", cfg.Ntfy.Server)
 	}
+	if cfg.PageSize != 20 {
+		t.Errorf("page_size default: %d", cfg.PageSize)
+	}
+}
+
+func TestPageSizeMustBePositive(t *testing.T) {
+	if _, err := Load(writeConfig(t, minimal+"page_size: -5\n")); err == nil {
+		t.Error("negative page_size should be rejected")
+	}
+	cfg, err := Load(writeConfig(t, minimal+"page_size: 7\n"))
+	if err != nil || cfg.PageSize != 7 {
+		t.Errorf("page_size 7: cfg=%+v err=%v", cfg, err)
+	}
 }
 
 func TestEnvOverridesSecrets(t *testing.T) {
@@ -151,5 +164,27 @@ func TestSourceTypeValidation(t *testing.T) {
 	bad := "sources:\n  - name: q\n    url: https://quantic.pub\n    type: rss\n    enabled: true\n"
 	if _, err := Load(writeConfig(t, bad)); err == nil {
 		t.Fatal("unknown source type should be rejected")
+	}
+}
+
+func TestDisabledSourcesAreHidden(t *testing.T) {
+	cfg, err := Load(writeConfig(t, `
+sources:
+  - name: meetup
+    url: https://www.meetup.com/find/ro--bucharest/
+    enabled: true
+  - name: old
+    url: https://example.com/
+    enabled: false
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	names := cfg.SourceNames()
+	if len(names) != 1 || names[0] != "meetup" {
+		t.Errorf("SourceNames = %v, want only enabled sources", names)
+	}
+	if cfg.SourceEnabled("old") || !cfg.SourceEnabled("meetup") {
+		t.Error("SourceEnabled wrong for enabled/disabled sources")
 	}
 }

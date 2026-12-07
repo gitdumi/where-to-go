@@ -8,7 +8,12 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"bucharest-events/internal/config"
@@ -31,6 +36,10 @@ type Server struct {
 	horizon time.Duration
 	log     *slog.Logger
 	tmpl    *template.Template
+
+	// devDir, when set, makes templates and static files load from disk on
+	// every request, so edits show up on a page reload without a rebuild.
+	devDir string
 }
 
 // New parses the embedded templates. It panics if they are invalid, which is a
@@ -40,15 +49,43 @@ func New(cfg *config.Config, st *store.Store, horizon time.Duration, log *slog.L
 	return &Server{cfg: cfg, store: st, horizon: horizon, log: log, tmpl: tmpl}
 }
 
+// UseDiskAssets makes the server read templates and static files from dir
+// (the internal/web directory) instead of the copies built into the binary.
+// It is for development. Call it before Register.
+func (s *Server) UseDiskAssets(dir string) {
+	s.devDir = dir
+}
+
+// templates returns the parsed templates. In development mode it re-parses
+// them from disk, so template edits show up without a restart.
+func (s *Server) templates() *template.Template {
+	if s.devDir == "" {
+		return s.tmpl
+	}
+	t, err := template.New("").Funcs(template.FuncMap{"has": has}).ParseGlob(filepath.Join(s.devDir, "templates", "*.html"))
+	if err != nil {
+		s.log.Error("parse templates", "err", err)
+		return s.tmpl
+	}
+	return t
+}
+
 // Register adds the page, fragment, feed and static routes to mux.
 func (s *Server) Register(mux *http.ServeMux) {
-	static, err := fs.Sub(staticFS, "static")
-	if err != nil {
-		panic(err)
+	var static fs.FS
+	if s.devDir != "" {
+		static = os.DirFS(filepath.Join(s.devDir, "static"))
+	} else {
+		sub, err := fs.Sub(staticFS, "static")
+		if err != nil {
+			panic(err)
+		}
+		static = sub
 	}
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	mux.HandleFunc("GET /events", s.handleEvents)
+	mux.HandleFunc("GET /events/more", s.handleMore)
 	mux.HandleFunc("POST /events/{id}/discard", s.handleDiscard)
 	mux.HandleFunc("POST /events/{id}/restore", s.handleRestore)
 	mux.HandleFunc("GET /feed.xml", s.handleFeed)
@@ -64,8 +101,9 @@ type view struct {
 }
 
 type day struct {
-	Label  string
-	Events []view
+	Label     string
+	Events    []view
+	Continued bool // the day started on the previous page, so the heading is not repeated
 }
 
 // page is the data for every template.
@@ -73,10 +111,13 @@ type page struct {
 	Q          filter.Query
 	Categories []string
 	Sources    []string
+	Venues     []venueOption
 	Whens      []option
 	Days       []day
 	Count      int
 	FeedURL    string
+	HasMore    bool   // another page follows
+	NextURL    string // htmx URL that loads the next page
 }
 
 var whenLabels = []option{
@@ -88,19 +129,19 @@ var whenLabels = []option{
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
-	events, err := s.matching(r, q)
+	events, venues, err := s.listing(r, q)
 	if err != nil {
 		s.fail(w, "page", err)
 		return
 	}
-	s.render(w, "page", s.pageData(q, events))
+	s.render(w, "page", s.pageData(q, events, venues, pageNum(r)))
 }
 
 // handleEvents returns the results fragment for htmx and updates the browser
 // URL to match the filters, so the view can be bookmarked.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
-	events, err := s.matching(r, q)
+	events, venues, err := s.listing(r, q)
 	if err != nil {
 		s.fail(w, "events", err)
 		return
@@ -110,7 +151,28 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		push = "/?" + enc
 	}
 	w.Header().Set("HX-Push-Url", push)
-	s.render(w, "fragment", s.pageData(q, events))
+	s.render(w, "fragment", s.pageData(q, events, venues, pageNum(r)))
+}
+
+// handleMore returns the next page's cards for the infinite scroll. It does not
+// change the browser URL or the feed link.
+func (s *Server) handleMore(w http.ResponseWriter, r *http.Request) {
+	q := filter.Parse(r.URL.Query(), s.cfg)
+	events, venues, err := s.listing(r, q)
+	if err != nil {
+		s.fail(w, "more", err)
+		return
+	}
+	s.render(w, "moreResults", s.pageData(q, events, venues, pageNum(r)))
+}
+
+// pageNum reads the 1-based page number from the request, defaulting to 1.
+func pageNum(r *http.Request) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
 }
 
 func (s *Server) handleFeed(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +221,7 @@ func (s *Server) matching(r *http.Request, q filter.Query) ([]event.Event, error
 	now := time.Now()
 	var out []event.Event
 	for _, e := range s.cfg.Filters.Apply(feed.Upcoming(all, now, s.horizon)) {
-		if discarded[e.ID] != q.ShowDiscarded {
+		if !s.cfg.SourceEnabled(e.Source) || discarded[e.ID] != q.ShowDiscarded {
 			continue
 		}
 		if q.Match(s.cfg, e, now) {
@@ -207,29 +269,130 @@ func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bo
 	w.WriteHeader(http.StatusOK)
 }
 
-func (s *Server) pageData(q filter.Query, events []event.Event) page {
+func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOption, n int) page {
 	feedURL := s.cfg.PublicURL + "/feed.xml"
 	if enc := q.Values().Encode(); enc != "" {
 		feedURL += "?" + enc
 	}
+	start, end := pageBounds(len(events), n, s.cfg.PageSize)
+	prevLabel := ""
+	if start > 0 {
+		prevLabel = dayLabel(events[start-1].Start)
+	}
+	next := q.Values()
+	next.Set("page", strconv.Itoa(n+1))
 	return page{
 		Q:          q,
 		Categories: s.cfg.CategoryNames(),
 		Sources:    s.cfg.SourceNames(),
+		Venues:     venues,
 		Whens:      whenLabels,
-		Days:       groupByDay(events, s.cfg),
+		Days:       groupByDay(events[start:end], s.cfg, prevLabel),
 		Count:      len(events),
 		FeedURL:    feedURL,
+		HasMore:    end < len(events),
+		NextURL:    "/events/more?" + next.Encode(),
 	}
 }
 
+// pageBounds returns the [start, end) range of events on 1-based page n.
+// A size of zero or less means no paging.
+func pageBounds(total, n, size int) (int, int) {
+	if size <= 0 {
+		return 0, total
+	}
+	if n > total/size+1 {
+		return total, total
+	}
+	start := (n - 1) * size
+	end := start + size
+	if end > total {
+		end = total
+	}
+	return start, end
+}
+
+// venueOption is one entry of the venue dropdown.
+type venueOption struct {
+	Name  string
+	Count int
+}
+
+// listing returns the events for the page and the venue dropdown. The dropdown
+// is built from events matching the other filters, so it only offers venues
+// that have results. The venue filter is applied after that.
+func (s *Server) listing(r *http.Request, q filter.Query) ([]event.Event, []venueOption, error) {
+	base := q
+	base.Venue = ""
+	events, err := s.matching(r, base)
+	if err != nil {
+		return nil, nil, err
+	}
+	venues := venueOptions(events)
+
+	if q.Venue == "" {
+		return events, venues, nil
+	}
+	// Keep a selected venue in the dropdown even if no current event has it,
+	// so the user can see which filter is active.
+	found := false
+	for _, v := range venues {
+		if strings.EqualFold(v.Name, q.Venue) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		venues = append(venues, venueOption{Name: q.Venue})
+	}
+
+	var kept []event.Event
+	for _, e := range events {
+		if strings.EqualFold(strings.TrimSpace(e.Venue), q.Venue) {
+			kept = append(kept, e)
+		}
+	}
+	return kept, venues, nil
+}
+
+// venueOptions counts events per venue, case-insensitively, sorted by name.
+func venueOptions(events []event.Event) []venueOption {
+	byKey := make(map[string]*venueOption)
+	for _, e := range events {
+		name := strings.TrimSpace(e.Venue)
+		if name == "" {
+			continue
+		}
+		key := strings.ToLower(name)
+		if v, ok := byKey[key]; ok {
+			v.Count++
+		} else {
+			byKey[key] = &venueOption{Name: name, Count: 1}
+		}
+	}
+	out := make([]venueOption, 0, len(byKey))
+	for _, v := range byKey {
+		out = append(out, *v)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+	})
+	return out
+}
+
+// dayLabel is the Bucharest calendar day heading for t.
+func dayLabel(t time.Time) string {
+	return t.In(feed.Bucharest).Format("Mon 02 Jan 2006")
+}
+
 // groupByDay buckets events by Bucharest calendar day. Input must be sorted by start.
-func groupByDay(events []event.Event, cfg *config.Config) []day {
+// prevLabel is the day of the last event on the previous page, if any.
+func groupByDay(events []event.Event, cfg *config.Config, prevLabel string) []day {
 	var days []day
 	for _, e := range events {
-		label := e.Start.In(feed.Bucharest).Format("Mon 02 Jan 2006")
+		label := dayLabel(e.Start)
 		if len(days) == 0 || days[len(days)-1].Label != label {
-			days = append(days, day{Label: label})
+			days = append(days, day{Label: label, Continued: len(days) == 0 && label == prevLabel})
 		}
 		d := &days[len(days)-1]
 		d.Events = append(d.Events, view{
@@ -243,7 +406,7 @@ func groupByDay(events []event.Event, cfg *config.Config) []day {
 
 func (s *Server) render(w http.ResponseWriter, name string, data any) {
 	var buf bytes.Buffer
-	if err := s.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+	if err := s.templates().ExecuteTemplate(&buf, name, data); err != nil {
 		s.fail(w, name, err)
 		return
 	}

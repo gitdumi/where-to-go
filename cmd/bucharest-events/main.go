@@ -39,10 +39,12 @@ type app struct {
 	notifier *notify.Ntfy // nil when notifications are disabled
 	log      *slog.Logger
 	running  chan struct{} // capacity 1; holding the token means a scrape is in progress
+	devMode  bool          // serve web assets from disk (-dev)
 }
 
 func main() {
 	cfgPath := flag.String("config", "config.yaml", "path to the config file")
+	devMode := flag.Bool("dev", false, "read web templates and CSS from internal/web on disk, so edits show on reload")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stdout, nil))
@@ -65,6 +67,7 @@ func main() {
 		store:   st,
 		log:     log,
 		running: make(chan struct{}, 1),
+		devMode: *devMode,
 	}
 	for _, s := range cfg.Sources {
 		if !s.Enabled {
@@ -184,7 +187,11 @@ func (a *app) routes() http.Handler {
 		w.Write([]byte("ok\n"))
 	})
 	mux.HandleFunc("POST /refresh", a.handleRefresh)
-	web.New(a.cfg, a.store, a.horizon(), a.log).Register(mux)
+	webSrv := web.New(a.cfg, a.store, a.horizon(), a.log)
+	if a.devMode {
+		webSrv.UseDiskAssets("internal/web")
+	}
+	webSrv.Register(mux)
 	return mux
 }
 

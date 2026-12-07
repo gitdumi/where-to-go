@@ -1,33 +1,49 @@
 # Bucharest Events
 
-Scrapes event listings in Bucharest and serves them as an RSS feed, with push notifications for new events.
+Scrapes event listings in Bucharest and serves them as an RSS feed and a browsable web page, with push notifications for new events.
 
 ## Features
 
 - **Multiple sources:** Meetup, AllEvents, and Eventbrite, read from their schema.org JSON-LD event data.
 - **WordPress Events Calendar sources** (`type: tribe`): reads the public REST API of sites running The Events Calendar plugin, e.g. Quantic.
-- **HTML-scraped sources** (`type: eventbook`, `type: iabilet`): read event links from listing pages (Eventbook's `/feed/` export, iaBilet's listing), then each event page's schema.org markup. Only Bucharest events are kept. They live in `internal/sites`, separate from the RSS and tribe code. Requests go one per second, and detail pages are cached for 24 hours.
-- **Scheduled scraping:** runs at startup and then every `interval`.
+- **HTML-scraped sources** (`type: eventbook`, `type: iabilet`): read event links from listing pages, then each event page's schema.org markup. Only Bucharest events are kept. The code lives in `internal/sites`, separate from the RSS and tribe code. Requests go one per second, and detail pages are cached for 24 hours.
+- **Scheduled scraping:** runs at startup and then every `interval`. Each source is saved as soon as it finishes.
 - **Deduplication:** each event has a stable ID, so it is stored once and `first_seen` is kept across runs.
-- **RSS feed** at `/feed.xml`: upcoming events only, within `horizon_days`. Newest discoveries appear first, and each item's GUID is its event ID.
+- **Disabled sources** are hidden from the page, the feeds and the source filter. Their stored events are kept, so re-enabling a source brings them back.
+- **RSS feed** at `/feed.xml`: upcoming events only, within `horizon_days`. Newest discoveries appear first, each item's GUID is its event ID, and each item carries its image as an enclosure.
+- **Category feeds** at `/<category>` (e.g. `/music`, `/art`), defined by whole-word keywords in config. Items list their matching categories.
+- **Web page** at `/`:
+  - Cards show a thumbnail, date and time, venue, price, categories and source.
+  - Filters for categories, date range, venue, source and free text. Results update live (htmx), and the URL is bookmarkable.
+  - Venue is a searchable dropdown (Tom Select) with a clear button. Enter picks the highlighted venue.
+  - Results load `page_size` at a time as you scroll.
+  - The page shows the feed URL for the current filters.
+- **Discard events:** each card has a Discard button. Discards are kept in SQLite, so scrapes don't bring them back, and they are hidden from the page and feeds. "Show discarded events instead" lists them with Restore buttons.
 - **Push notifications** via [ntfy.sh](https://ntfy.sh) when new upcoming events are found. Nothing is sent when there is nothing new.
 - **Include/exclude filters** on title and description, case-insensitive.
-- **Category feeds** at `/<category>` (e.g. `/music`, `/art`), defined by whole-word keywords in config. Items list their matching categories.
-- **Web page** at `/`: filter by category, source, date range, and free text. Filters update live (htmx), the URL is bookmarkable, and the page shows the feed URL for the current filters. htmx is embedded, so it works offline.
-- **Discard events:** each card has a Discard button. Discards are kept in SQLite, so scrapes don't bring them back, and they are hidden from the page and feeds. "Show discarded events instead" lists them with Restore buttons.
 - **Manual refresh** with `POST /refresh` (bearer token required).
 - **Health check** at `/healthz`.
-- **Single binary, SQLite storage.** Pure Go, no cgo, so it cross-compiles easily.
+- **Single binary, SQLite storage.** Pure Go, no cgo, so it cross-compiles easily. The CSS and JavaScript are embedded.
 - **Failure isolation:** a source that fails is logged and skipped; the others still run.
 
 ## Quick start
 
+Requires Go and Node.js (Node is only needed to build the CSS).
+
 ```sh
-cp config.example.yaml config.yaml   # edit as needed
-go run ./cmd/bucharest-events -config config.yaml
+make run
 ```
 
-Then open `http://localhost:8080/feed.xml` in any feed reader.
+`make run` creates `config.yaml` from the example on first run, builds the CSS, and starts the server with hot reload. Then open `http://localhost:8080/` for the web page, or `http://localhost:8080/feed.xml` in any feed reader.
+
+Hot reload: Go code and `config.yaml` changes restart the server. Template and CSS changes show on a page reload.
+
+Other commands:
+
+- `make build` builds the binary into `bin/`.
+- `make assets` rebuilds the CSS and copies the Tom Select files into `internal/web/static/`.
+- `make test` runs the tests. `make check` runs vet and the tests.
+- `make clean` removes `bin/`.
 
 Secrets can be set in the environment instead of the config file:
 
@@ -36,13 +52,23 @@ Secrets can be set in the environment instead of the config file:
 
 ## Configuration
 
-See [`config.example.yaml`](config.example.yaml) for all options. Unknown keys are rejected at startup.
+See [`config.example.yaml`](config.example.yaml) for all options. Unknown keys are rejected at startup. The main ones:
+
+- `page_size`: events per page on the web page (default 20).
+- `horizon_days`: how far ahead events are shown.
+- `sources`: each has a `name`, `url`, `enabled` flag and optional `type`.
+- `categories`: each category has keywords, and gets a feed at `/<category>`.
+
+## Design
+
+The web page uses [Tailwind CSS](https://tailwindcss.com) v4 with [daisyUI](https://daisyui.com) v5 components, and [Tom Select](https://tom-select.js.org) for the venue dropdown. htmx is embedded for live filtering and infinite scroll. The built files are committed in `internal/web/static/`, so Go builds don't need Node. To change styles, edit `internal/web/src/app.css` or the templates, then run `make assets` (`make run` does this too).
 
 ## Development
 
 ```sh
-go test ./...                        # unit tests
+make test                                                  # unit tests
 LIVE=1 go test ./internal/source -run TestLiveSources -v   # hits real sites
+LIVE=1 go test ./internal/sites -run TestLiveDiscovery -v  # checks Eventbook and iaBilet listings
 ```
 
 ## Layout
@@ -51,9 +77,12 @@ LIVE=1 go test ./internal/source -run TestLiveSources -v   # hits real sites
 cmd/bucharest-events/   entry point, scheduler, HTTP routes
 internal/config/        YAML loading, defaults, validation, filters
 internal/event/         Event type and stable IDs
-internal/source/        JSON-LD parser and page fetcher
-internal/store/         SQLite storage and dedupe
-internal/feed/          RSS rendering and horizon filter
-internal/notify/        ntfy notifier
+internal/source/        JSON-LD parser, page fetcher and WordPress Events Calendar API
 internal/sites/         HTML-scraped sources (Eventbook, iaBilet), isolated from the rest
+internal/store/         SQLite storage, dedupe and discards
+internal/feed/          RSS rendering (with image enclosures) and horizon filter
+internal/filter/        search filters shared by the page and feeds
+internal/notify/        ntfy notifier
+internal/web/           web page, htmx fragments, templates, CSS source and static assets
+scripts/dev.sh          hot-reload runner used by `make run`
 ```

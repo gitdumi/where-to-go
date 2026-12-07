@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+/* Light theme by default, dark when the browser asks for it. */
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+}
+
+/* Classes used in the templates. */
+@source "../templates";
+
+/* Tom Select (the venue search) takes the daisyUI theme colours. */
+.ts-wrapper .ts-control,
+.ts-dropdown {
+  background: var(--color-base-100);
+  color: var(--color-base-content);
+  border-color: color-mix(in oklab, var(--color-base-content) 20%, transparent);
+}
+.ts-wrapper .ts-control {
+  border-radius: var(--radius-field);
+  padding: 0.5rem 0.75rem;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+  box-shadow: none;
+}
+.ts-wrapper.focus .ts-control {
+  border-color: var(--color-primary);
+  box-shadow: none;
+}
+.ts-wrapper .ts-control input {
+  color: var(--color-base-content);
+}
+.ts-dropdown {
+  border-radius: var(--radius-box);
+  font-size: 0.875rem;
+}
+.ts-dropdown .active {
+  background: var(--color-base-200);
+  color: var(--color-base-content);
+}
+
+/* The venue field should look like the other inputs. Tom Select builds its own
+   wrapper, so these rules set its width, and the menu sits above the page. */
+.ts-wrapper {
+  width: 100%;
+}
+.ts-dropdown {
+  z-index: 50;
+  box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.15);
+}
+.ts-dropdown .option {
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+.ts-dropdown .no-results {
+  padding: 0.5rem 0.75rem;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}

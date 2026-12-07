@@ -5,6 +5,7 @@ db_path: "/var/lib/bucharest-events/events.db"
 public_url: "http://your-pi.tailnet-name.ts.net:8080"   # used as the feed's link
 interval: 3h                    # how often to scrape
 horizon_days: 60                # only show events starting within this many days
+page_size: 20                   # events per page on the web page; more load as you scroll
 
 # Protects POST /refresh. Prefer setting EVENTS_REFRESH_TOKEN in the environment.
 refresh_token: ""
@@ -21,10 +22,10 @@ sources:
     enabled: true
   - name: allevents
     url: https://allevents.in/bucharest
-    enabled: true
+    enabled: false
   - name: eventbrite
     url: https://www.eventbrite.com/d/romania--bucharest/events/
-    enabled: true
+    enabled: false
   - name: quantic
     url: https://quantic.pub
     type: tribe            # WordPress + The Events Calendar API
