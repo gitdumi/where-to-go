@@ -109,7 +109,7 @@ func parseArtRabbit(page []byte, sourceName, pageURL string) ([]event.Event, err
 		if l := arLinkRe.FindStringSubmatch(item); l != nil {
 			link = resolve(base, html.UnescapeString(l[1]))
 		}
-		start, end, ok := parseArtRabbitDates(dates)
+		start, end, ok := parseDayRange(dates)
 		if title == "" || link == "" || !ok {
 			continue
 		}
@@ -152,12 +152,13 @@ func inBucharest(city string) bool {
 	return strings.Contains(c, "bucharest") || strings.Contains(c, "bucuresti")
 }
 
-// parseArtRabbitDates reads "24 Oct 2026 – 14 Mar 2027", and the shorter
+// parseDayRange reads a day range as galleries write it: "24 Oct 2026 – 14
+// Mar 2027", "13 November - 13 December 2026", and the shorter
 // "24 Oct – 14 Mar 2027", "24 – 30 Oct 2026" and "05 Dec 2026" forms, with or
 // without spaces around the dash, ignoring any time of day. The
 // start is midnight on the first day and the end is the last second of the
 // last day, in Bucharest time, so an exhibition stays on through its closing day.
-func parseArtRabbitDates(s string) (start, end time.Time, ok bool) {
+func parseDayRange(s string) (start, end time.Time, ok bool) {
 	s = arTimeRe.ReplaceAllString(s, "") // the listing is by day; a time, if any, is dropped
 	parts := arDashRe.Split(strings.TrimSpace(s), 2)
 	last, ok := arDay(parts[len(parts)-1], 0, 0)

@@ -38,6 +38,11 @@ sources:
     url: https://www.artrabbit.com/all-listings/romania/bucharest
     type: artrabbit
     enabled: true
+  # Gallery sites built on Artlogic: their exhibitions page. One request per scrape.
+  - name: mobius
+    url: https://www.mobius-gallery.com/exhibitions/
+    type: artlogic
+    enabled: true
   # Scraped from HTML. Slower: about one request per second, cached for 24 hours.
   - name: eventbook
     url: https://eventbook.ro

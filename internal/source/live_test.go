@@ -97,3 +97,23 @@ func TestLiveArtRabbit(t *testing.T) {
 		t.Logf("  %s – %s | %s | %s", e.Start.Format("2006-01-02"), e.End.Format("2006-01-02"), e.Title, e.Venue)
 	}
 }
+
+// TestLiveArtlogic checks a real Artlogic gallery site (Mobius Gallery).
+func TestLiveArtlogic(t *testing.T) {
+	if os.Getenv("LIVE") != "1" {
+		t.Skip("set LIVE=1 to run against live sites")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	evs, err := NewArtlogic("mobius", "https://www.mobius-gallery.com/exhibitions/").Fetch(ctx)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	t.Logf("mobius: %d exhibitions", len(evs))
+	if len(evs) == 0 {
+		t.Fatal("no exhibitions parsed")
+	}
+	for _, e := range evs[:min(3, len(evs))] {
+		t.Logf("  %s – %s | %s | %s", e.Start.Format("2006-01-02"), e.End.Format("2006-01-02"), e.Title, e.Venue)
+	}
+}

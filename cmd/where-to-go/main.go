@@ -84,6 +84,8 @@ func main() {
 			a.sources = append(a.sources, source.NewMystage(s.Name, s.URL))
 		case config.SourceArtRabbit:
 			a.sources = append(a.sources, source.NewArtRabbit(s.Name, s.URL))
+		case config.SourceArtlogic:
+			a.sources = append(a.sources, source.NewArtlogic(s.Name, s.URL))
 		default:
 			a.sources = append(a.sources, source.NewJSONLDPage(s.Name, s.URL))
 		}

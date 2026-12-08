@@ -66,7 +66,7 @@ func TestParseArtRabbit(t *testing.T) {
 	}
 }
 
-func TestParseArtRabbitDates(t *testing.T) {
+func TestParseDayRange(t *testing.T) {
 	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, bucharest) }
 	cases := []struct {
 		in          string
@@ -87,7 +87,7 @@ func TestParseArtRabbitDates(t *testing.T) {
 		{"", time.Time{}, time.Time{}, false},
 	}
 	for _, c := range cases {
-		start, end, ok := parseArtRabbitDates(c.in)
+		start, end, ok := parseDayRange(c.in)
 		if ok != c.ok {
 			t.Errorf("%q: ok = %v, want %v", c.in, ok, c.ok)
 			continue
