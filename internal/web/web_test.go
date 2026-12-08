@@ -202,8 +202,8 @@ func TestDiscardControlsRendered(t *testing.T) {
 func TestVenueDropdownAndFilter(t *testing.T) {
 	h := testHandler(t) // "Jazz night" is at "Control", "Photo show" has no venue
 	page := do(t, h, "/").Body.String()
-	// The option may be split over lines in the template, so check its parts.
-	if !strings.Contains(page, `<option value="Control"`) || !strings.Contains(page, "Control (1)") {
+	// The count travels in data-count, which Tom Select reads and shows as a chip.
+	if !strings.Contains(page, `<option value="Control" data-count="1"`) {
 		t.Errorf("venue list should offer Control with its count:\n%s", page)
 	}
 	if !strings.Contains(page, `<select id="venue" name="venue"`) {
@@ -262,5 +262,38 @@ func TestMoreEndpointLoadsNextPageWithoutURLChange(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "hx-get") {
 		t.Error("no further page should be offered past the end")
+	}
+}
+
+func TestStaticFilesAreRevalidated(t *testing.T) {
+	rec := do(t, testHandler(t), "/static/app.css")
+	if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("status %d, Cache-Control %q; want 200 and no-cache", rec.Code, rec.Header().Get("Cache-Control"))
+	}
+}
+
+func TestEventDetail(t *testing.T) {
+	h := testHandler(t)
+	id := event.NewID("meetup", "https://example.com/1") // "Jazz night" at "Control"
+
+	page := do(t, h, "/").Body.String()
+	if !strings.Contains(page, `hx-get="/events/`+id+`"`) || !strings.Contains(page, `id="event-modal"`) {
+		t.Fatal("cards need an info button, and the page the details dialog")
+	}
+
+	rec := do(t, h, "/events/"+id)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "Jazz night") || !strings.Contains(body, "Control") {
+		t.Fatalf("detail: status %d\n%s", rec.Code, body)
+	}
+	if !strings.Contains(body, "gives no description") {
+		t.Error("an event without a description should say so")
+	}
+
+	if rec := do(t, h, "/events/"+strings.Repeat("0", 64)); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown id: status %d, want 404", rec.Code)
+	}
+	if rec := do(t, h, "/events/not-an-id"); rec.Code != http.StatusBadRequest {
+		t.Errorf("malformed id: status %d, want 400", rec.Code)
 	}
 }

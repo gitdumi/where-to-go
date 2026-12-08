@@ -102,14 +102,26 @@ func (s *Server) Register(mux *http.ServeMux) {
 		}
 		static = sub
 	}
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
+	mux.Handle("GET /static/", revalidate(http.StripPrefix("/static/", http.FileServerFS(static))))
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	mux.HandleFunc("GET /events", s.handleEvents)
 	mux.HandleFunc("GET /events/more", s.handleMore)
+	mux.HandleFunc("GET /events/{id}", s.handleDetail)
 	mux.HandleFunc("POST /events/{id}/discard", s.handleDiscard)
 	mux.HandleFunc("POST /events/{id}/restore", s.handleRestore)
 	mux.HandleFunc("GET /feed.xml", s.handleFeed)
 	mux.HandleFunc("GET /{category}", s.handleCategoryFeed)
+}
+
+// revalidate makes browsers check for a newer copy of a static file on every
+// page load instead of reusing a cached one. Without it, a browser can keep an
+// old app.css after an update, so new markup shows without its styles.
+// Unchanged files are answered with 304 Not Modified, so this costs little.
+func revalidate(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, r)
+	})
 }
 
 type option struct{ Value, Label string }
@@ -253,6 +265,30 @@ func (s *Server) matching(r *http.Request, q filter.Query) ([]event.Event, error
 
 // eventID matches the hex SHA-256 IDs that event.NewID produces.
 var eventID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// handleDetail returns one event's details for the info dialog: the card's
+// information plus the full description.
+func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !eventID.MatchString(id) {
+		http.Error(w, "bad event id", http.StatusBadRequest)
+		return
+	}
+	e, ok, err := s.store.Get(r.Context(), id)
+	if err != nil {
+		s.fail(w, "detail", err)
+		return
+	}
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.render(w, "eventDetail", view{
+		Event:      e,
+		When:       feed.FormatWhen(e.Start, e.End),
+		Categories: s.cfg.CategoriesOf(e),
+	})
+}
 
 func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request) {
 	s.setDiscarded(w, r, true)

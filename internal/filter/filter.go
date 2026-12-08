@@ -10,6 +10,7 @@ import (
 	"where-to-go/internal/config"
 	"where-to-go/internal/event"
 	"where-to-go/internal/feed"
+	"where-to-go/internal/fold"
 )
 
 // Query is a set of filters. The zero Query matches every event.
@@ -18,7 +19,7 @@ type Query struct {
 	Source     string   // exact match on the source name
 	Venue      string   // venue name, matched case-insensitively
 	When       string   // "", "today", "weekend", "week" or "30days"
-	Text       string   // case-insensitive substring of title, description or venue
+	Text       string   // substring of title, description or venue; ignores case and Romanian diacritics
 
 	// ShowDiscarded selects the discarded events instead of the others. The
 	// web page uses it to review and restore discards; feeds never set it.
@@ -95,11 +96,8 @@ func (q Query) Match(cfg *config.Config, e event.Event, now time.Time) bool {
 	if q.Venue != "" && !strings.EqualFold(strings.TrimSpace(e.Venue), q.Venue) {
 		return false
 	}
-	if q.Text != "" {
-		text := strings.ToLower(e.Title + " " + e.Description + " " + e.Venue)
-		if !strings.Contains(text, strings.ToLower(q.Text)) {
-			return false
-		}
+	if q.Text != "" && !fold.Contains(oneLine(e.Title+" "+e.Description+" "+e.Venue), oneLine(q.Text)) {
+		return false
 	}
 	if q.When != "" {
 		lo, hi := window(q.When, now)
@@ -133,6 +131,12 @@ func window(when string, now time.Time) (time.Time, time.Time) {
 	default: // "week"
 		return now, now.AddDate(0, 0, 7)
 	}
+}
+
+// oneLine collapses all whitespace, including the line breaks kept in
+// descriptions, to single spaces, so a phrase matches across a line break.
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func contains(list []string, s string) bool {

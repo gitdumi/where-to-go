@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -84,6 +85,9 @@ func TestEventbookFetchesBucharestOnlyAndCaches(t *testing.T) {
 	}
 	if evs[0].Start.IsZero() {
 		t.Error("start not parsed")
+	}
+	if len(evs[0].Tags) != 1 || evs[0].Tags[0] != "film" {
+		t.Errorf("tags = %v, want the URL section [film]", evs[0].Tags)
 	}
 
 	// A second run must not refetch cached pages.
@@ -191,3 +195,74 @@ func TestLiveDiscovery(t *testing.T) {
 }
 
 func liveEnabled() bool { return os.Getenv("LIVE") == "1" }
+
+func TestEventbookSection(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://eventbook.ro/film/bilete-naza?p=1":  "film",
+		"https://eventbook.ro/theater/bilete-x?p=2":  "theater",
+		"https://eventbook.ro/other/bilete-y?p=3":    "",
+		"https://eventbook.ro/bilete-no-section?p=4": "",
+		"https://eventbook.ro/film/":                 "",
+	} {
+		got := strings.Join(eventbookSection(in), ",")
+		if got != want {
+			t.Errorf("eventbookSection(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestIabiletHasNoSectionTags(t *testing.T) {
+	if NewIabilet("iabilet", "https://www.iabilet.ro/bilete-concerte", nil).tags != nil {
+		t.Error("iabilet URLs have no section, so it should not tag events")
+	}
+}
+
+func TestInnerDiv(t *testing.T) {
+	page := []byte(`<div class="nav">menu</div>
+<div class="col-12 event-info-text text-left"><h1>Naza</h1><div class="credits"><div>Director: X</div></div><p>Synopsis.</p></div>
+<div class="footer">footer</div>`)
+	got := innerDiv(page, divWithClass("event-info-text"))
+	if !strings.Contains(got, "Director: X") || !strings.Contains(got, "Synopsis.") || strings.Contains(got, "footer") {
+		t.Errorf("innerDiv = %q, want the whole element and nothing after it", got)
+	}
+	if innerDiv(page, divWithClass("event-info")) != "" {
+		t.Error("a class must match whole, not as a prefix of another class")
+	}
+	if innerDiv([]byte(`<div class="event-detail"><div>never closed`), divWithClass("event-detail")) != "" {
+		t.Error("unbalanced markup should give nothing")
+	}
+}
+
+func TestFullDescriptionReplacesShortOne(t *testing.T) {
+	short := detailPage("Naza", "/film/bilete-naza?p=1", "București") // schema.org description: "Live show"
+	full := strings.Replace(short, "<body></body>", `<body>
+		<div class="event-info-text"><h2>Naza</h2><div>Director: Yuval Abraham</div>
+		<script>var tracking = 1;</script>
+		<p>Filmat noaptea, pe acoperișurile clădirilor din Tel Aviv.</p></div></body>`, 1)
+	srv, _ := newFakeSite(t, map[string]string{
+		"/feed/":            `"Naza","d","","15","film","https://eventbook.ro/film/bilete-naza?p=1","i","1","0","","1"`,
+		"/film/bilete-naza": full,
+	})
+	evs, err := fastSite(NewEventbook("eventbook", srv.URL, nil)).Fetch(context.Background())
+	if err != nil || len(evs) != 1 {
+		t.Fatalf("Fetch: %v, %d events", err, len(evs))
+	}
+	d := evs[0].Description
+	if !strings.Contains(d, "Director: Yuval Abraham") || !strings.Contains(d, "acoperișurile") {
+		t.Errorf("description = %q, want the page's full text", d)
+	}
+	if strings.Contains(d, "tracking") {
+		t.Errorf("script text leaked into the description: %q", d)
+	}
+}
+
+func TestShortDescriptionKeptWithoutBlock(t *testing.T) {
+	srv, _ := newFakeSite(t, map[string]string{
+		"/feed/":         `"A","d","","15","film","https://eventbook.ro/film/bilete-a?p=1","i","1","0","","1"`,
+		"/film/bilete-a": detailPage("A", "/film/bilete-a?p=1", "București"),
+	})
+	evs, err := fastSite(NewEventbook("eventbook", srv.URL, nil)).Fetch(context.Background())
+	if err != nil || len(evs) != 1 || evs[0].Description != "Live show" {
+		t.Fatalf("want the schema.org description when the page has no block: %v %+v", err, evs)
+	}
+}

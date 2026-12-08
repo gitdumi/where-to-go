@@ -14,7 +14,25 @@ import (
 // come from the site's public /feed/ export. Each event's details come from its
 // page's schema.org markup.
 func NewEventbook(name, siteURL string, log *slog.Logger) *site {
-	return newSite(name, siteURL, discoverEventbook, log)
+	s := newSite(name, siteURL, discoverEventbook, log)
+	s.tags = eventbookSection
+	s.descDiv = divWithClass("event-info-text") // credits (director, cast, genre) and the full synopsis
+	return s
+}
+
+// eventbookSection tags an event with the site section in its URL, e.g. "film"
+// for /film/bilete-naza or "theater" for /theater/bilete-x. Category keywords
+// can then match it. The catch-all "other" section is left out.
+func eventbookSection(pageURL string) []string {
+	u, err := url.Parse(pageURL)
+	if err != nil {
+		return nil
+	}
+	section, rest, ok := strings.Cut(strings.TrimPrefix(u.Path, "/"), "/")
+	if !ok || !strings.HasPrefix(rest, "bilete-") || section == "" || section == "other" {
+		return nil
+	}
+	return []string{section}
 }
 
 // eventbookPath matches event paths such as /film/bilete-title?p=123. It matches
@@ -36,7 +54,9 @@ func discoverEventbook(ctx context.Context, s *site) ([]string, error) {
 // NewIabilet returns a source for iabilet.ro. The listing URL in config (for
 // example https://www.iabilet.ro/bilete-concerte) is paged with ?page=N.
 func NewIabilet(name, listingURL string, log *slog.Logger) *site {
-	return newSite(name, listingURL, discoverIabilet, log)
+	s := newSite(name, listingURL, discoverIabilet, log)
+	s.descDiv = divWithClass("event-detail")
+	return s
 }
 
 // iabiletLink matches event links on listing pages. Venue pages (-venue-N) are

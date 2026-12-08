@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"where-to-go/internal/event"
+	"where-to-go/internal/fold"
+	"where-to-go/internal/htmltext"
 )
 
 const (
@@ -39,9 +41,15 @@ type site struct {
 	name     string
 	base     string // site root or listing URL from config
 	discover discoverFunc
-	client   *http.Client
-	gap      time.Duration
-	log      *slog.Logger
+	tags     func(pageURL string) []string // optional: the site's own labels for an event page
+	// descDiv, when set, finds the opening tag of the page element that holds
+	// the full description (see divWithClass). The schema.org description is
+	// often cut short (Eventbook's stops at 300 characters), so the longer of
+	// the two is kept.
+	descDiv *regexp.Regexp
+	client  *http.Client
+	gap     time.Duration
+	log     *slog.Logger
 
 	mu      sync.Mutex
 	lastReq time.Time
@@ -214,6 +222,18 @@ func (s *site) fetchDetail(ctx context.Context, u string) (event.Event, string, 
 	start, _ := parseEventTime(str(obj["startDate"]))
 	end, _ := parseEventTime(str(obj["endDate"]))
 
+	var tags []string
+	if s.tags != nil {
+		tags = s.tags(u)
+	}
+
+	desc := plain(str(obj["description"]))
+	if s.descDiv != nil {
+		if full := plain(innerDiv(body, s.descDiv)); len(full) > len(desc) {
+			desc = full
+		}
+	}
+
 	return event.Event{
 		ID:          event.NewID(s.name, link),
 		Title:       name,
@@ -223,7 +243,8 @@ func (s *site) fetchDetail(ctx context.Context, u string) (event.Event, string, 
 		URL:         link,
 		Price:       price(obj["offers"]),
 		Image:       imageSource(resolve(base, firstString(obj["image"]))),
-		Description: plain(str(obj["description"])),
+		Description: desc,
+		Tags:        tags,
 		Source:      s.name,
 	}, locality, street, nil
 }
@@ -268,15 +289,42 @@ func inBucharest(locality, street string) bool {
 	if strings.TrimSpace(text) == "" {
 		text = street
 	}
-	n := diacriticsFold.Replace(strings.ToLower(text))
+	n := fold.String(text)
 	return strings.Contains(n, "bucuresti") || strings.Contains(n, "bucharest")
 }
 
-var diacriticsFold = strings.NewReplacer("ă", "a", "â", "a", "î", "i", "ș", "s", "ş", "s", "ț", "t", "ţ", "t")
+// divWithClass returns a pattern for the opening tag of a <div> whose class
+// list includes class as a whole word. Scrapers build it once.
+func divWithClass(class string) *regexp.Regexp {
+	return regexp.MustCompile(`<div\b[^>]*\bclass="(?:[^"]*\s)?` + regexp.QuoteMeta(class) + `(?:\s[^"]*)?"[^>]*>`)
+}
+
+// innerDiv returns the HTML inside the first <div> whose opening tag matches
+// open (see divWithClass), or "" if there is none. Nested divs are matched up,
+// so the whole element is returned, not just the text up to its first inner </div>.
+func innerDiv(page []byte, open *regexp.Regexp) string {
+	loc := open.FindIndex(page)
+	if loc == nil {
+		return ""
+	}
+	rest := page[loc[1]:]
+	depth := 1
+	for _, m := range divTagRe.FindAllSubmatchIndex(rest, -1) {
+		if m[2] != m[3] { // a closing tag: the "/" group matched
+			depth--
+		} else {
+			depth++
+		}
+		if depth == 0 {
+			return string(rest[:m[0]])
+		}
+	}
+	return "" // unbalanced markup: better nothing than half the page
+}
 
 var (
+	divTagRe = regexp.MustCompile(`<(/?)div\b[^>]*>`)
 	jsonLDRe = regexp.MustCompile(`(?s)<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>`)
-	tagRe    = regexp.MustCompile(`<[^>]*>`)
 )
 
 func str(v any) string {
@@ -367,6 +415,5 @@ func parseEventTime(s string) (time.Time, bool) {
 }
 
 func plain(s string) string {
-	s = tagRe.ReplaceAllString(s, " ")
-	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+	return htmltext.Text(s)
 }

@@ -44,7 +44,8 @@ type Source struct {
 	URL     string `yaml:"url"`
 	Enabled bool   `yaml:"enabled"`
 	// Type is how the events are read: "jsonld" (default) for schema.org event
-	// markup on a page, or "tribe" for a WordPress site running The Events Calendar.
+	// markup on a page, "tribe" for a WordPress site running The Events Calendar,
+	// "eventbook" or "iabilet" for those sites' pages, or "mystage" for mySTAGE's feed.
 	Type string `yaml:"type"`
 }
 
@@ -54,6 +55,7 @@ const (
 	SourceTribe     = "tribe"
 	SourceEventbook = "eventbook"
 	SourceIabilet   = "iabilet"
+	SourceMystage   = "mystage"
 )
 
 // Filters decide which events are kept. Matching is case-insensitive and
@@ -144,7 +146,7 @@ func (c *Config) validate() error {
 			return fmt.Errorf("source %q: invalid url %q", s.Name, s.URL)
 		}
 		switch s.Type {
-		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet:
+		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet, SourceMystage:
 		default:
 			return fmt.Errorf("source %q: unknown type %q", s.Name, s.Type)
 		}
@@ -194,9 +196,19 @@ func (c *Config) HasCategory(name string) bool {
 	return ok
 }
 
+// categoryText is what category keywords are matched against: the title,
+// venue, the source's own tags (e.g. Eventbook's "film" section) and the
+// description. The venue matters for places like "Cinema Union", whose events
+// often don't say "film" anywhere else.
+// Whitespace, including the line breaks kept in descriptions, is collapsed so
+// a keyword like "book club" still matches when the words are on two lines.
+func categoryText(e event.Event) string {
+	return strings.Join(strings.Fields(e.Title+" "+e.Venue+" "+strings.Join(e.Tags, " ")+" "+e.Description), " ")
+}
+
 // CategoriesOf returns the sorted names of every category the event matches.
 func (c *Config) CategoriesOf(e event.Event) []string {
-	text := e.Title + " " + e.Description
+	text := categoryText(e)
 	var out []string
 	for name, res := range c.categoryRes {
 		for _, re := range res {
@@ -212,8 +224,9 @@ func (c *Config) CategoriesOf(e event.Event) []string {
 
 // InCategory reports whether the event matches the named category.
 func (c *Config) InCategory(e event.Event, name string) bool {
+	text := categoryText(e)
 	for _, re := range c.categoryRes[name] {
-		if re.MatchString(e.Title + " " + e.Description) {
+		if re.MatchString(text) {
 			return true
 		}
 	}

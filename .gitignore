@@ -17,3 +17,6 @@ node_modules/
 .idea/
 .vscode/
 .env
+
+# Research notes, kept locally
+.research/

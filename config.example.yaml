@@ -26,6 +26,11 @@ sources:
     url: https://quantic.pub
     type: tribe # WordPress + The Events Calendar API
     enabled: true
+  # RSS product feed (Google Merchant format). Mostly theatre; one request per scrape.
+  - name: mystage
+    url: https://www.mystage.ro/feeds/google-products.xml
+    type: mystage
+    enabled: true
   # Scraped from HTML. Slower: about one request per second, cached for 24 hours.
   - name: eventbook
     url: https://eventbook.ro
@@ -65,8 +70,8 @@ categories:
       jam-session,
     ]
   art: [expoziție, expo, galerie, gallery, art, arta, artă, vernisaj, design, pictură, sculptură]
-  film: [film, cinema, documentar, documentary]
+  film: [film, cinema, cinemateca, documentar, documentary]
   photo: [photo, fotografie, fotograf, vernisaj, expo, expoziție]
-  community: [meetup, networking, toastmasters, language, exchange, club]
-  # theatre: [teatru, teatrul, theatre, spectacol, musical, comedy, comedie, revistă, revista]
+  community: [meetup, networking, toastmasters, language, exchange, book club, running club]
+  theatre: [teatru, teatrul, theatre, theater, spectacol, musical, comedy, comedie, revistă, revista]
   # tech: [developer, developers, golang, ai, hackathon, tech, coding, cloud, startup, python, data]

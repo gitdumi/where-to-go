@@ -99,9 +99,7 @@
                 <select id="venue" name="venue" aria-label="Venue">
                   <option value="">Where?</option>
                   {{range .Venues}}
-                  <option value="{{.Name}}" {{if eq .Name $.Q.Venue}} selected{{end}}>
-                    {{.Name}}{{if .Count}} ({{.Count}}){{end}}
-                  </option>
+                  <option value="{{.Name}}" data-count="{{.Count}}" {{if eq .Name $.Q.Venue}} selected{{end}}>{{.Name}}</option>
                   {{end}}
                 </select>
                 <select
@@ -140,13 +138,22 @@
           </aside>
 
           <div
-            class="results-box min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-box border border-base-300 bg-base-100"
+            class="results-box results-surface min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-box border border-base-300"
           >
             <main id="results" class="pb-4">{{template "results" .}}</main>
           </div>
         </div>
       </form>
     </div>
+
+    <!-- Event details. The info button on a card loads them into
+         #event-modal-content with htmx, and the script below opens the dialog. -->
+    <dialog id="event-modal" class="modal modal-bottom sm:modal-middle">
+      <div class="modal-box max-w-2xl p-0">
+        <div id="event-modal-content"></div>
+      </div>
+      <form method="dialog" class="modal-backdrop"><button>close</button></form>
+    </dialog>
 
     <script>
       document.addEventListener("DOMContentLoaded", function () {
@@ -158,10 +165,22 @@
           // Open the menu on <body> so the filter card cannot clip it.
           dropdownParent: "body",
           plugins: { clear_button: { title: "Clear venue" } },
-          // The list shows counts; the selected venue shows just its name.
+          // Tom Select copies each option's data-* attributes into its data, so
+          // data-count arrives as data.count and is shown as a chip in the list.
+          // The selected venue shows just its name.
           render: {
-            item: function (data, escape) {
-              return "<div>" + escape(data.text.replace(/ \(\d+\)$/, "")) + "</div>";
+            option: function (data, escape) {
+              var count =
+                data.count && data.count !== "0"
+                  ? '<span class="venue-count">' + escape(data.count) + "</span>"
+                  : "";
+              return (
+                '<div class="venue-option"><span class="venue-name">' +
+                escape(data.text) +
+                "</span>" +
+                count +
+                "</div>"
+              );
             },
           },
           onChange: function () {
@@ -205,6 +224,15 @@
       });
     </script>
     <script>
+      // Open the details dialog once its content has loaded, scrolled to the top.
+      document.body.addEventListener("htmx:afterSwap", function (e) {
+        if (e.detail.target.id !== "event-modal-content") return;
+        var modal = document.getElementById("event-modal");
+        modal.querySelector(".modal-box").scrollTop = 0;
+        if (!modal.open) modal.showModal();
+      });
+    </script>
+    <script>
       // Phones: the filter panel's header button opens and closes the filters.
       document.addEventListener("DOMContentLoaded", function () {
         var panel = document.getElementById("filter-panel");
@@ -218,6 +246,68 @@
     </script>
   </body>
 </html>
+{{end}} {{define "infoIcon"}}<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="size-4"
+  aria-hidden="true"
+>
+  <circle cx="12" cy="12" r="10" />
+  <path d="M12 16v-4" />
+  <path d="M12 8h.01" />
+</svg>{{end}} {{define "eventDetail"}}
+<!-- The card's information, larger, plus the formatted description. -->
+<form method="dialog">
+  <button
+    class="btn btn-sm btn-circle absolute right-3 top-3 z-10 border-base-300 bg-base-100/90"
+    aria-label="Close"
+  >
+    ✕
+  </button>
+</form>
+{{with .Event.Image}}<img
+  src="{{.}}"
+  alt=""
+  referrerpolicy="no-referrer"
+  class="h-56 w-full object-cover sm:h-64"
+/>{{end}}
+<div class="flex flex-col gap-3 p-6">
+  <h3 class="pr-8 text-xl font-bold">
+    <a class="link link-hover" href="{{.Event.URL}}" target="_blank" rel="noopener"
+      >{{.Event.Title}}</a
+    >
+  </h3>
+  <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
+    <span>{{.When}}</span>
+    {{with .Event.Venue}}<span class="rounded-md bg-rp-pine/15 px-1.5 py-0.5 font-bold text-rp-pine"
+      >{{.}}</span
+    >{{end}} {{with .Event.Price}}<span class="font-bold text-rp-love">{{.}}</span>{{end}}
+  </p>
+  <div class="flex flex-wrap items-center gap-2">
+    {{range .Categories}}<span class="badge badge-sm cat-tag {{catClass .}} capitalize">{{.}}</span
+    >{{end}}
+    <span class="text-xs text-base-content/50">{{.Event.Source}}</span>
+  </div>
+  {{if .Event.Description}}
+  <div
+    class="event-description whitespace-pre-line border-t border-base-300 pt-4 text-sm leading-relaxed"
+  >{{.Event.Description}}</div>
+  {{else}}
+  <p class="border-t border-base-300 pt-4 text-sm text-base-content/60">
+    {{.Event.Source}} gives no description for this event.
+  </p>
+  {{end}}
+  <div class="modal-action mt-2">
+    <a class="btn btn-primary btn-sm" href="{{.Event.URL}}" target="_blank" rel="noopener"
+      >Open event page ↗</a
+    >
+  </div>
+</div>
 {{end}} {{define "countText"}}{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}}
 discarded{{end}}{{end}} {{define "fragment"}}{{template "results" .}}
 <p id="event-count" hx-swap-oob="true" class="grow-0 text-sm text-base-content/70">
@@ -232,14 +322,27 @@ discarded{{end}}{{end}} {{define "fragment"}}{{template "results" .}}
 <section class="mb-4">
   {{if not .Continued}}
   <h2
-    class="sticky top-0 z-10 bg-base-100 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-base-content/60 shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
+    class="results-surface sticky top-0 z-10 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
   >
     {{.Label}}
   </h2>
   {{end}}
   <div class="flex flex-col gap-3 px-4 pt-3">
     {{range .Events}}
-    <article class="event card card-side border border-base-300 bg-base-100 shadow-sm">
+    <article class="event card card-side relative border border-base-300 bg-base-100 shadow-sm">
+      <!-- Inset 1rem from the corner, the same as the card's padding, so it
+           lines up with the Discard button in the opposite corner. -->
+      <button
+        type="button"
+        class="btn btn-ghost btn-xs btn-circle absolute right-4 top-4 z-[1] text-base-content/60"
+        title="Details"
+        aria-label="Details: {{.Event.Title}}"
+        hx-get="/events/{{.Event.ID}}"
+        hx-target="#event-modal-content"
+        hx-swap="innerHTML"
+      >
+        {{template "infoIcon"}}
+      </button>
       {{with .Event.Image}}
       <figure class="w-24 shrink-0 sm:w-28">
         <img
@@ -252,7 +355,8 @@ discarded{{end}}{{end}} {{define "fragment"}}{{template "results" .}}
       </figure>
       {{end}}
       <div class="card-body min-w-0 gap-1 p-4">
-        <h3 class="text-base font-semibold">
+        <!-- Right padding keeps the title clear of the info button above it. -->
+        <h3 class="pr-7 text-base font-semibold">
           <a class="link link-hover" href="{{.Event.URL}}" target="_blank" rel="noopener"
             >{{.Event.Title}}</a
           >

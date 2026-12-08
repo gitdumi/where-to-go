@@ -14,6 +14,7 @@ import (
 	_ "time/tzdata" // embedded tz database for Europe/Bucharest
 
 	"where-to-go/internal/event"
+	"where-to-go/internal/htmltext"
 )
 
 const (
@@ -23,7 +24,6 @@ const (
 
 var (
 	ldJSONRe  = regexp.MustCompile(`(?s)<script[^>]*type="application/ld\+json"[^>]*>(.*?)</script>`)
-	tagRe     = regexp.MustCompile(`<[^>]*>`)
 	bucharest = loadLocation("Europe/Bucharest")
 )
 
@@ -196,10 +196,9 @@ func parseTime(s string) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// plain strips HTML tags and entities from a description.
+// plain turns an HTML description into text, keeping its paragraphs.
 func plain(s string) string {
-	s = tagRe.ReplaceAllString(s, " ")
-	return strings.Join(strings.Fields(html.UnescapeString(s)), " ")
+	return htmltext.Text(s)
 }
 
 // pageSource fetches one HTML page and extracts its JSON-LD events.

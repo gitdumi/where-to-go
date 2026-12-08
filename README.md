@@ -6,6 +6,7 @@ Scrapes event listings in Bucharest and serves them as an RSS feed and a browsab
 
 - **Multiple sources:** Meetup, AllEvents, and Eventbrite, read from their schema.org JSON-LD event data.
 - **WordPress Events Calendar sources** (`type: tribe`): reads the public REST API of sites running The Events Calendar plugin, e.g. Quantic.
+- **mySTAGE feed** (`type: mystage`): reads mySTAGE's public RSS product feed, which lists mostly theatre. Only Bucharest performances are kept. The feed gives dates without a year, so the year is inferred from the date and weekday.
 - **HTML-scraped sources** (`type: eventbook`, `type: iabilet`): read event links from listing pages, then each event page's schema.org markup. Only Bucharest events are kept. The code lives in `internal/sites`, separate from the RSS and tribe code. Requests go one per second, and detail pages are cached for 24 hours.
 - **Scheduled scraping:** runs at startup and then every `interval`. Each source is saved as soon as it finishes.
 - **Deduplication:** each event has a stable ID, so it is stored once and `first_seen` is kept across runs.
@@ -57,7 +58,7 @@ See [`config.example.yaml`](config.example.yaml) for all options. Unknown keys a
 - `page_size`: events per page on the web page (default 20).
 - `horizon_days`: how far ahead events are shown.
 - `sources`: each has a `name`, `url`, `enabled` flag and optional `type`.
-- `categories`: each category has keywords, and gets a feed at `/<category>`.
+- `categories`: each category has keywords, and gets a feed at `/<category>`. Keywords match the title, venue, description and the source's own labels (e.g. Eventbook's `film` section).
 
 ## Design
 
@@ -69,6 +70,7 @@ The web page uses [Tailwind CSS](https://tailwindcss.com) v4 with [daisyUI](http
 make test                                                  # unit tests
 LIVE=1 go test ./internal/source -run TestLiveSources -v   # hits real sites
 LIVE=1 go test ./internal/sites -run TestLiveDiscovery -v  # checks Eventbook and iaBilet listings
+LIVE=1 go test ./internal/source -run TestLiveMystage -v    # reads the mySTAGE feed
 ```
 
 ## Layout

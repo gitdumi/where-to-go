@@ -70,6 +70,8 @@ func TestMatch(t *testing.T) {
 	cfg := testConfig(t)
 	jazz := event.Event{Title: "Jazz night", Source: "meetup", Start: saturdayMorning.Add(4 * time.Hour), Venue: "Control"}
 	photo := event.Event{Title: "Photo show", Source: "eventbrite", Start: saturdayMorning.Add(4 * time.Hour)}
+	teatru := event.Event{Title: "Orgiile Otiliei", Source: "meetup", Start: saturdayMorning.Add(4 * time.Hour),
+		Venue: "Teatrul Infinit", Description: "Un spectacol despre muzică și ŞTIINŢĂ.\n\nRegia: Ana Pop"}
 
 	cases := []struct {
 		name  string
@@ -85,6 +87,12 @@ func TestMatch(t *testing.T) {
 		{"source miss", Query{Source: "meetup"}, photo, false},
 		{"text matches venue, case-insensitive", Query{Text: "CONTROL"}, jazz, true},
 		{"text miss", Query{Text: "karaoke"}, jazz, false},
+		{"text matches description", Query{Text: "spectacol"}, teatru, true},
+		{"plain query finds accented text", Query{Text: "muzica"}, teatru, true},
+		{"accented query finds it too", Query{Text: "MUZICĂ"}, teatru, true},
+		{"cedilla letters fold as well", Query{Text: "stiinta"}, teatru, true},
+		{"accented query finds plain text", Query{Text: "teatrul înfinit"}, teatru, true},
+		{"phrase matches across a line break", Query{Text: "știință. regia"}, teatru, true},
 		{"filters combine with AND", Query{Categories: []string{"art"}, Source: "meetup"}, photo, false},
 	}
 	for _, c := range cases {

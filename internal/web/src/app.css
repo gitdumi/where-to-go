@@ -172,6 +172,64 @@
   outline-offset: 2px;
 }
 
+/* The results box (and its sticky day headings) has a blue tint from the
+   theme's pine colour, so the cards stand out against it: a deep navy in the
+   dark theme (the darkest base, darkened a little more, then tinted) and a
+   soft blue-grey in the light one. Raise the pine share for a bluer box. */
+.results-surface {
+  background: color-mix(in oklab, var(--color-rp-pine) 16%, var(--color-base-300));
+}
+@media (prefers-color-scheme: dark) {
+  .results-surface {
+    background: color-mix(
+      in oklab,
+      var(--color-rp-pine) 22%,
+      color-mix(in oklab, var(--color-base-200) 80%, black)
+    );
+  }
+}
+
+/* The results box scrollbar: a 2px bar with square ends, in the theme's rose
+   colour, on a clear track. Chrome and Safari take the exact size from the
+   ::-webkit-scrollbar rules. Firefox can't set a pixel width, so it gets its
+   thinnest bar instead; that rule is kept to Firefox, because Chrome drops the
+   ::-webkit-scrollbar rules whenever scrollbar-width or scrollbar-color
+   applies. daisyUI sets scrollbar-color on :root and it is inherited, so it
+   is reset to auto here for the browsers that use the ::-webkit-scrollbar rules. */
+@supports selector(::-webkit-scrollbar) {
+  .results-box {
+    scrollbar-color: auto;
+    scrollbar-width: auto;
+  }
+}
+.results-box::-webkit-scrollbar {
+  width: 2px;
+  height: 2px;
+}
+/* The track starts below the sticky day heading (py-2 around a text-sm line:
+   0.5rem + 1.25rem + 0.5rem), so the bar never runs beside the heading and the
+   heading looks like it covers it. Keep in step with the heading's classes.
+   It ends where the box's rounded bottom corner begins, so the bar never pokes
+   out past the curve. */
+.results-box::-webkit-scrollbar-track {
+  background: transparent;
+  margin-top: 2.25rem;
+  margin-bottom: var(--radius-box);
+}
+.results-box::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  background: color-mix(in oklab, var(--color-rp-rose) 70%, transparent);
+}
+.results-box::-webkit-scrollbar-thumb:hover {
+  background: var(--color-rp-rose);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .results-box {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--color-rp-rose) 70%, transparent) transparent;
+  }
+}
+
 /* No bounce or pull-to-refresh past the top and bottom of the page. */
 html {
   overscroll-behavior: none;
@@ -319,6 +377,33 @@ html {
 .ts-dropdown .option {
   padding: 0.5rem 0.75rem;
   cursor: pointer;
+}
+/* Venue options: the name on the left, its event count in a round chip on the
+   right, in the same pine colour as the venue label on the cards. */
+.ts-dropdown .venue-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.ts-dropdown .venue-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ts-dropdown .venue-count {
+  flex-shrink: 0;
+  min-width: 1.5rem;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 9999px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in oklab, var(--color-rp-pine) 16%, transparent);
+  color: color-mix(in oklab, var(--color-rp-pine) 65%, var(--color-base-content));
+  border: 1px solid color-mix(in oklab, var(--color-rp-pine) 35%, transparent);
 }
 .ts-dropdown .no-results {
   padding: 0.5rem 0.75rem;

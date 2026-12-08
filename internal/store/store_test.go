@@ -134,3 +134,20 @@ func TestRoundTripTagsAndTimes(t *testing.T) {
 		t.Errorf("end_ts = %d, want 0 for zero End", end)
 	}
 }
+
+func TestGet(t *testing.T) {
+	st := openTemp(t)
+	e := event.Event{Title: "Naza", URL: "https://example.com/naza", Source: "eventbook",
+		Description: "Line one\n\nLine two", Start: time.Unix(1_800_000_000, 0)}
+	e.ID = event.NewID(e.Source, e.URL)
+	if _, err := st.Upsert(context.Background(), []event.Event{e}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := st.Get(context.Background(), e.ID)
+	if err != nil || !ok || got.Title != "Naza" || got.Description != e.Description {
+		t.Fatalf("Get = %+v, %v, %v", got, ok, err)
+	}
+	if _, ok, err := st.Get(context.Background(), "missing"); ok || err != nil {
+		t.Errorf("missing id: ok=%v err=%v, want false, nil", ok, err)
+	}
+}

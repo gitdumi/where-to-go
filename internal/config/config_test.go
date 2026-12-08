@@ -134,6 +134,26 @@ categories:
 		t.Error("InCategory wrong")
 	}
 
+	// The venue and the source's tags count too.
+	if !cfg.InCategory(event.Event{Title: "Naza", Venue: "Jazz Book Club"}, "music") {
+		t.Error("venue not matched")
+	}
+	if got := cfg.CategoriesOf(event.Event{Title: "Naza", Tags: []string{"concert"}}); len(got) != 1 || got[0] != "music" {
+		t.Errorf("tags not matched: %v", got)
+	}
+
+	// A two-word keyword matches across a line break in the description.
+	clubs, err := Load(writeConfig(t, minimal+`
+categories:
+  community: [book club]
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !clubs.InCategory(event.Event{Title: "Friday", Description: "Join our book\nclub tonight"}, "community") {
+		t.Error("two-word keyword did not match across a line break")
+	}
+
 	// Whole words only: "art" must not match "party" or "start".
 	if cfg.InCategory(event.Event{Title: "Christmas party, start 9pm"}, "art") {
 		t.Error("art matched inside another word")

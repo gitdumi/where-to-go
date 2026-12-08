@@ -120,9 +120,23 @@ func (s *Store) Upsert(ctx context.Context, events []event.Event) ([]event.Event
 
 // All returns every stored event.
 func (s *Store) All(ctx context.Context) ([]event.Event, error) {
+	return s.query(ctx, "")
+}
+
+// Get returns the event with this ID. ok is false if there is none.
+func (s *Store) Get(ctx context.Context, id string) (e event.Event, ok bool, err error) {
+	evs, err := s.query(ctx, "WHERE id = ?", id)
+	if err != nil || len(evs) == 0 {
+		return event.Event{}, false, err
+	}
+	return evs[0], true, nil
+}
+
+// query returns the events matching an optional WHERE clause.
+func (s *Store) query(ctx context.Context, where string, args ...any) ([]event.Event, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, title, start_ts, end_ts, venue, url, price, image, description, tags, source, first_seen
-		FROM events`)
+		FROM events `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("query events: %w", err)
 	}

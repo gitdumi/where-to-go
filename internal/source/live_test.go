@@ -57,3 +57,23 @@ func TestLiveTribe(t *testing.T) {
 		})
 	}
 }
+
+// TestLiveMystage checks the real mySTAGE feed.
+func TestLiveMystage(t *testing.T) {
+	if os.Getenv("LIVE") != "1" {
+		t.Skip("set LIVE=1 to run against live sites")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	evs, err := NewMystage("mystage", "https://www.mystage.ro/feeds/google-products.xml").Fetch(ctx)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	t.Logf("mystage: %d Bucharest events", len(evs))
+	if len(evs) == 0 {
+		t.Fatal("no events parsed")
+	}
+	for _, e := range evs[:min(3, len(evs))] {
+		t.Logf("  %s | %s | %s | %s", e.Start.Format("2006-01-02 15:04"), e.Title, e.Venue, e.URL)
+	}
+}
