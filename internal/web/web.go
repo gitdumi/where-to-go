@@ -37,8 +37,6 @@ type Server struct {
 	log     *slog.Logger
 	tmpl    *template.Template
 
-	refresher Refresher // nil hides the Refresh button
-
 	// devDir, when set, makes templates and static files load from disk on
 	// every request, so edits show up on a page reload without a rebuild.
 	devDir string
@@ -69,17 +67,6 @@ func (s *Server) funcs() template.FuncMap {
 			return "cat-" + strconv.Itoa(index[name]%catPalette)
 		},
 	}
-}
-
-// Refresher runs scrapes on demand for the page's Refresh button.
-type Refresher interface {
-	StartRefresh() bool // starts a background scrape; false if one is already running
-	Refreshing() bool   // reports whether a scrape is in progress
-}
-
-// SetRefresher enables the Refresh button. Call it before Register.
-func (s *Server) SetRefresher(r Refresher) {
-	s.refresher = r
 }
 
 // UseDiskAssets makes the server read templates and static files from dir
@@ -119,10 +106,6 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.handlePage)
 	mux.HandleFunc("GET /events", s.handleEvents)
 	mux.HandleFunc("GET /events/more", s.handleMore)
-	if s.refresher != nil {
-		mux.HandleFunc("POST /events/refresh", s.handleRefresh)
-		mux.HandleFunc("GET /events/refresh", s.handleRefreshStatus)
-	}
 	mux.HandleFunc("POST /events/{id}/discard", s.handleDiscard)
 	mux.HandleFunc("POST /events/{id}/restore", s.handleRestore)
 	mux.HandleFunc("GET /feed.xml", s.handleFeed)
@@ -154,8 +137,6 @@ type page struct {
 	Count      int
 	HasMore    bool   // another page follows
 	NextURL    string // htmx URL that loads the next page
-	CanRefresh bool   // show the Refresh button
-	Refreshing bool   // a scrape is in progress
 }
 
 var whenLabels = []option{
@@ -271,29 +252,6 @@ func (s *Server) matching(r *http.Request, q filter.Query) ([]event.Event, error
 }
 
 // eventID matches the hex SHA-256 IDs that event.NewID produces.
-// handleRefresh starts a scrape from the page's Refresh button and answers
-// with the button in its busy state, which polls handleRefreshStatus.
-func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
-	// Same forgery check as discard: only htmx sends HX-Request.
-	if r.Header.Get("HX-Request") != "true" {
-		http.Error(w, "htmx requests only", http.StatusBadRequest)
-		return
-	}
-	s.refresher.StartRefresh() // if one is already running, just show its progress
-	s.render(w, "refresh", true)
-}
-
-// handleRefreshStatus is polled while a scrape runs. Once it is done it
-// returns the idle button and fires a "refreshed" event, which reloads the
-// results with the current filters.
-func (s *Server) handleRefreshStatus(w http.ResponseWriter, r *http.Request) {
-	busy := s.refresher.Refreshing()
-	if !busy {
-		w.Header().Set("HX-Trigger", "refreshed")
-	}
-	s.render(w, "refresh", busy)
-}
-
 var eventID = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request) {
@@ -349,8 +307,6 @@ func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOp
 		Count:      len(events),
 		HasMore:    end < len(events),
 		NextURL:    "/events/more?" + next.Encode(),
-		CanRefresh: s.refresher != nil,
-		Refreshing: s.refresher != nil && s.refresher.Refreshing(),
 	}
 }
 

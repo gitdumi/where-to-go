@@ -1,19 +1,15 @@
-# Copy to config.yaml and edit. config.yaml is git-ignored.
+# Config for the where-to-go (Bucharest events) container. The optional refresh
+# token comes from env EVENTS_REFRESH_TOKEN (see .env.sample).
 listen: ":8080" # the Pi serves here; reach it over Tailscale
-db_path: "events.db"
-# public_url: "http://your-pi.tailnet-name.ts.net:8080" # used as the feed's link
-interval: 3h # how often to scrape
-horizon_days: 60 # only show events starting within this many days
+db_path: "/data/events.db" # bind-mounted from /home/pi/home-server/where-to-go_data
+public_url: "https://events.home.dumicat.cc" # used as the feed link
+interval: 1h # how often to scrape
+horizon_days: 30 # only show events starting within this many days
 
 # Protects POST /refresh. Prefer setting EVENTS_REFRESH_TOKEN in the environment.
 refresh_token: ""
 
 page_size: 20
-
-ntfy:
-  server: "https://ntfy.sh"
-  # Anyone who knows the topic can read it. Prefer EVENTS_NTFY_TOPIC in the environment.
-  topic: ""
 
 sources:
   # RSS feeds
@@ -57,6 +53,10 @@ categories:
       jazz,
       rock,
       festival,
+      funk,
+      soul,
+      r&b,
+      blues,
       live,
       muzică,
       music,
@@ -64,24 +64,8 @@ categories:
       jam session,
       jam-session,
     ]
-  art:
-    [
-      expoziție,
-      expo,
-      galerie,
-      gallery,
-      art,
-      arta,
-      artă,
-      photo,
-      fotografie,
-      fotograf,
-      vernisaj,
-      design,
-      pictură,
-      sculptură,
-    ]
-  film: [film, cinema]
+  art: [expoziție, expo, galerie, gallery, art, arta, artă, vernisaj, design, pictură, sculptură]
+  film: [film, cinema, documentar, documentary]
   photo: [photo, fotografie, fotograf, vernisaj, expo, expoziție]
   community: [meetup, networking, toastmasters, language, exchange, club]
   # theatre: [teatru, teatrul, theatre, spectacol, musical, comedy, comedie, revistă, revista]

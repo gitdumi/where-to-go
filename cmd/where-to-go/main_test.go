@@ -101,28 +101,3 @@ func TestUnknownCategoryIs404(t *testing.T) {
 		t.Fatalf("/sport: status %d, want 404", code)
 	}
 }
-
-func TestStartRefreshRunsInBackgroundOnce(t *testing.T) {
-	a := newTestApp(t) // no sources, so a scrape finishes at once
-	a.ctx = t.Context()
-
-	a.running <- struct{}{} // a scrape is already running
-	if a.StartRefresh() {
-		t.Error("StartRefresh started a second scrape")
-	}
-	if !a.Refreshing() {
-		t.Error("Refreshing should report the running scrape")
-	}
-	<-a.running
-
-	if !a.StartRefresh() {
-		t.Fatal("StartRefresh did not start")
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for a.Refreshing() {
-		if time.Now().After(deadline) {
-			t.Fatal("background scrape did not finish")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-}

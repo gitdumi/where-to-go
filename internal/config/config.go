@@ -20,7 +20,7 @@ type Config struct {
 	Listen       string              `yaml:"listen"`        // address to serve on, e.g. ":8080"
 	DBPath       string              `yaml:"db_path"`       // SQLite file
 	PublicURL    string              `yaml:"public_url"`    // used as the feed's link
-	Interval     time.Duration       `yaml:"interval"`      // how often to scrape, e.g. "3h"
+	Interval     time.Duration       `yaml:"interval"`      // how often to scrape, e.g. "1h"
 	HorizonDays  int                 `yaml:"horizon_days"`  // show events starting within this many days
 	PageSize     int                 `yaml:"page_size"`     // events per page on the browser page; more load on scroll
 	RefreshToken string              `yaml:"refresh_token"` // enables POST /refresh when set; env EVENTS_REFRESH_TOKEN overrides
@@ -96,7 +96,7 @@ func (c *Config) applyDefaults() {
 		c.PublicURL = "http://localhost" + c.Listen
 	}
 	if c.Interval == 0 {
-		c.Interval = 3 * time.Hour
+		c.Interval = time.Hour
 	}
 	if c.HorizonDays == 0 {
 		c.HorizonDays = 60

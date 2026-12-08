@@ -17,12 +17,11 @@
         hx-get="/events"
         hx-target="#results"
         hx-swap="innerHTML"
-        hx-trigger="change, keyup changed delay:300ms from:#q, refreshed from:body"
+        hx-trigger="change, keyup changed delay:300ms from:#q"
       >
         <div class="shrink-0 -mx-6 bg-base-200 px-6 pt-4">
-          <header class="mb-4 flex items-center justify-between gap-4">
+          <header class="mb-4">
             <h1 class="text-3xl font-bold">where do we go?</h1>
-            {{if .CanRefresh}}{{template "refresh" .Refreshing}}{{end}}
           </header>
 
           <div
@@ -219,33 +218,7 @@
     </script>
   </body>
 </html>
-{{end}} {{define "refresh"}}{{if .}}
-<!-- A scrape is running: poll until it finishes, then the idle button comes back. -->
-<div
-  id="refresh"
-  hx-get="/events/refresh"
-  hx-trigger="every 3s"
-  hx-target="this"
-  hx-swap="outerHTML"
->
-  <button type="button" class="btn btn-sm" disabled>
-    <span class="loading loading-spinner loading-xs"></span>Refreshing…
-  </button>
-</div>
-{{else}}
-<div id="refresh">
-  <button
-    type="button"
-    class="btn btn-sm"
-    title="Scrape all sources now"
-    hx-post="/events/refresh"
-    hx-target="#refresh"
-    hx-swap="outerHTML"
-  >
-    Refresh
-  </button>
-</div>
-{{end}}{{end}} {{define "countText"}}{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}}
+{{end}} {{define "countText"}}{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}}
 discarded{{end}}{{end}} {{define "fragment"}}{{template "results" .}}
 <p id="event-count" hx-swap-oob="true" class="grow-0 text-sm text-base-content/70">
   {{template "countText" .}}

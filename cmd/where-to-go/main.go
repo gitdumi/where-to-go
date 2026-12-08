@@ -38,9 +38,8 @@ type app struct {
 	sources  []source.Source
 	notifier *notify.Ntfy // nil when notifications are disabled
 	log      *slog.Logger
-	running  chan struct{}   // capacity 1; holding the token means a scrape is in progress
-	devMode  bool            // serve web assets from disk (-dev)
-	ctx      context.Context // cancelled on shutdown; background scrapes run on it
+	running  chan struct{} // capacity 1; holding the token means a scrape is in progress
+	devMode  bool          // serve web assets from disk (-dev)
 }
 
 func main() {
@@ -92,7 +91,6 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	a.ctx = ctx
 
 	go a.loop(ctx)
 
@@ -147,34 +145,7 @@ func (a *app) scrape(ctx context.Context) (int, error) {
 		return 0, errBusy
 	}
 	defer func() { <-a.running }()
-	return a.scrapeHeld(ctx)
-}
 
-// StartRefresh starts a scrape in the background and reports whether it
-// started; it returns false when one is already running. The scrape runs on
-// the app's context, so it outlives the request that started it.
-func (a *app) StartRefresh() bool {
-	select {
-	case a.running <- struct{}{}:
-	default:
-		return false
-	}
-	go func() {
-		defer func() { <-a.running }()
-		if _, err := a.scrapeHeld(a.ctx); err != nil {
-			a.log.Error("refresh", "err", err)
-		}
-	}()
-	return true
-}
-
-// Refreshing reports whether a scrape is in progress.
-func (a *app) Refreshing() bool {
-	return len(a.running) > 0
-}
-
-// scrapeHeld does the work of scrape. The caller must hold the running token.
-func (a *app) scrapeHeld(ctx context.Context) (int, error) {
 	// Each source is saved as soon as it finishes, so fast sources show up
 	// without waiting for slow HTML scrapes.
 	var added []event.Event
@@ -217,7 +188,6 @@ func (a *app) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /refresh", a.handleRefresh)
 	webSrv := web.New(a.cfg, a.store, a.horizon(), a.log)
-	webSrv.SetRefresher(a)
 	if a.devMode {
 		webSrv.UseDiskAssets("internal/web")
 	}

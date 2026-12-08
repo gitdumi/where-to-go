@@ -36,7 +36,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.Listen != ":8080" || cfg.DBPath != "events.db" {
 		t.Errorf("listen/db defaults: %q %q", cfg.Listen, cfg.DBPath)
 	}
-	if cfg.Interval != 3*time.Hour || cfg.HorizonDays != 60 {
+	if cfg.Interval != time.Hour || cfg.HorizonDays != 60 {
 		t.Errorf("interval/horizon defaults: %v %d", cfg.Interval, cfg.HorizonDays)
 	}
 	if cfg.Ntfy.Server != "https://ntfy.sh" {

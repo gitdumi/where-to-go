@@ -21,8 +21,7 @@ Scrapes event listings in Bucharest and serves them as an RSS feed and a browsab
 - **Discard events:** each card has a Discard button. Discards are kept in SQLite, so scrapes don't bring them back, and they are hidden from the page and feeds. "Show discarded events instead" lists them with Restore buttons.
 - **Push notifications** via [ntfy.sh](https://ntfy.sh) when new upcoming events are found. Nothing is sent when there is nothing new.
 - **Include/exclude filters** on title and description, case-insensitive.
-- **Refresh button** on the web page: starts a scrape in the background, shows a spinner while it runs, then reloads the results with the current filters. A page opened during any scrape shows it in progress.
-- **Manual refresh** from scripts with `POST /refresh` (bearer token required; waits for the scrape to finish).
+- **Manual refresh** with `POST /refresh` (bearer token required).
 - **Health check** at `/healthz`.
 - **Single binary, SQLite storage.** Pure Go, no cgo, so it cross-compiles easily. The CSS and JavaScript are embedded.
 - **Failure isolation:** a source that fails is logged and skipped; the others still run.
