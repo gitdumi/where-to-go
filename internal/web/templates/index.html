@@ -64,29 +64,6 @@
               <p id="event-count" class="grow-0 text-sm text-base-content/70">
                 {{template "countText" .}}
               </p>
-              <fieldset class="panel-section">
-                <legend
-                  class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60"
-                >
-                  Categories
-                </legend>
-                <div class="flex flex-wrap gap-2">
-                  {{range .Categories}}<label class="btn btn-sm cat-chip {{catClass .}} capitalize">
-                    <input
-                      type="checkbox"
-                      class="sr-only"
-                      name="cat"
-                      value="{{.}}"
-                      {{if
-                      has
-                      $.Q.Categories
-                      .}}
-                      checked{{end}}
-                    />{{.}}</label
-                  >{{end}}
-                </div>
-              </fieldset>
-
               <div class="panel-section flex flex-col gap-2">
                 <select name="when" aria-label="When" class="select w-full">
                   <option value="" disabled hidden{{if not .Q.When}} selected{{end}}>When?</option>
@@ -114,6 +91,29 @@
                   {{end}}
                 </select>
               </div>
+
+              <fieldset class="panel-section">
+                <legend
+                  class="mb-2 text-xs font-semibold uppercase tracking-wide text-base-content/60"
+                >
+                  Categories
+                </legend>
+                <div class="flex flex-wrap gap-2">
+                  {{range .Categories}}<label class="btn btn-sm cat-chip {{catClass .}} capitalize">
+                    <input
+                      type="checkbox"
+                      class="sr-only"
+                      name="cat"
+                      value="{{.}}"
+                      {{if
+                      has
+                      $.Q.Categories
+                      .}}
+                      checked{{end}}
+                    />{{.}}</label
+                  >{{end}}
+                </div>
+              </fieldset>
 
               <div class="panel-section mt-auto flex flex-col gap-2 border-t border-base-300 pt-4">
                 <label
