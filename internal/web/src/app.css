@@ -199,56 +199,66 @@
   }
 }
 
-/* The results box scrollbar: a 2px bar with square ends, in the theme's rose
-   colour, on a clear track. Chrome and Safari take the exact size from the
-   ::-webkit-scrollbar rules. Firefox can't set a pixel width, so it gets its
-   thinnest bar instead; that rule is kept to Firefox, because Chrome drops the
-   ::-webkit-scrollbar rules whenever scrollbar-width or scrollbar-color
-   applies. daisyUI sets scrollbar-color on :root and it is inherited, so it
-   is reset to auto here for the browsers that use the ::-webkit-scrollbar rules. */
-@supports selector(::-webkit-scrollbar) {
-  .results-box,
-  .on-now-box {
-    scrollbar-color: auto;
-    scrollbar-width: auto;
+/* The results and On now scrollbar, on devices with a mouse or trackpad: a
+   2px bar with square ends, in the theme's rose colour, on a clear track.
+   Chrome and Safari take the exact size from the ::-webkit-scrollbar rules.
+   Firefox can't set a pixel width, so it gets its thinnest bar instead; that
+   rule is kept to Firefox, because Chrome drops the ::-webkit-scrollbar rules
+   whenever scrollbar-width or scrollbar-color applies. daisyUI sets
+   scrollbar-color on :root and it is inherited, so it is reset to auto for
+   the browsers that use the ::-webkit-scrollbar rules.
+
+   Touch devices (phones and tablets, at any width) are left out on purpose:
+   iOS draws a styled scrollbar underneath the sticky day headings, so each
+   heading cuts it into pieces. They use the native scroll indicator, which is
+   drawn on top and fades away when scrolling stops. The gate is the input
+   type, not the width, so a phone held sideways or an iPad is covered, and a
+   narrow desktop window keeps the rose bar. */
+@media (hover: hover) and (pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    .results-box,
+    .on-now-box {
+      scrollbar-color: auto;
+      scrollbar-width: auto;
+    }
   }
-}
-.results-box::-webkit-scrollbar,
-.on-now-box::-webkit-scrollbar {
-  width: 2px;
-  height: 2px;
-}
-/* The track starts below the sticky day heading (py-2 around a text-sm line:
-   0.5rem + 1.25rem + 0.5rem), so the bar never runs beside the heading and the
-   heading looks like it covers it. Keep in step with the heading's classes.
-   It ends where the box's rounded bottom corner begins, so the bar never pokes
-   out past the curve. */
-.results-box::-webkit-scrollbar-track {
-  background: transparent;
-  margin-top: 2.25rem;
-  margin-bottom: var(--radius-box);
-}
-/* The open On now box scrolls under its pinned "On now" line (also 2.25rem
-   tall), so its track starts below that line too. */
-.on-now-box::-webkit-scrollbar-track {
-  background: transparent;
-  margin-top: 2.25rem;
-  margin-bottom: var(--radius-box);
-}
-.results-box::-webkit-scrollbar-thumb,
-.on-now-box::-webkit-scrollbar-thumb {
-  border-radius: 0;
-  background: color-mix(in oklab, var(--color-rp-rose) 70%, transparent);
-}
-.results-box::-webkit-scrollbar-thumb:hover,
-.on-now-box::-webkit-scrollbar-thumb:hover {
-  background: var(--color-rp-rose);
-}
-@supports not selector(::-webkit-scrollbar) {
-  .results-box,
-  .on-now-box {
-    scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--color-rp-rose) 70%, transparent) transparent;
+  .results-box::-webkit-scrollbar,
+  .on-now-box::-webkit-scrollbar {
+    width: 2px;
+    height: 2px;
+  }
+  /* The track starts below the sticky day heading (py-2 around a text-sm line:
+     0.5rem + 1.25rem + 0.5rem), so the bar never runs beside the heading and the
+     heading looks like it covers it. Keep in step with the heading's classes.
+     It ends where the box's rounded bottom corner begins, so the bar never pokes
+     out past the curve. */
+  .results-box::-webkit-scrollbar-track {
+    background: transparent;
+    margin-top: 2.25rem;
+    margin-bottom: var(--radius-box);
+  }
+  /* The open On now box scrolls under its pinned "On now" line (also 2.25rem
+     tall), so its track starts below that line too. */
+  .on-now-box::-webkit-scrollbar-track {
+    background: transparent;
+    margin-top: 2.25rem;
+    margin-bottom: var(--radius-box);
+  }
+  .results-box::-webkit-scrollbar-thumb,
+  .on-now-box::-webkit-scrollbar-thumb {
+    border-radius: 0;
+    background: color-mix(in oklab, var(--color-rp-rose) 70%, transparent);
+  }
+  .results-box::-webkit-scrollbar-thumb:hover,
+  .on-now-box::-webkit-scrollbar-thumb:hover {
+    background: var(--color-rp-rose);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .results-box,
+    .on-now-box {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(in oklab, var(--color-rp-rose) 70%, transparent) transparent;
+    }
   }
 }
 
@@ -277,7 +287,8 @@
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* No rubber-band bounce at the ends, as in the event list. */
+  overscroll-behavior: none;
 }
 .results-column:has(#on-now[open]) .results-box {
   display: none;
