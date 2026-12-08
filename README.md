@@ -22,7 +22,8 @@ Scrapes event listings in Bucharest and serves them as an RSS feed and a browsab
   - Venue is a searchable dropdown (Tom Select) with a clear button. Enter picks the highlighted venue.
   - Results load `page_size` at a time as you scroll.
   - The page shows the feed URL for the current filters.
-- **Discard events:** each card has a Discard button. Discards are kept in SQLite, so scrapes don't bring them back, and they are hidden from the page and feeds. "Show discarded events instead" lists them with Restore buttons.
+- **Discard events:** each card has a Discard button. Discards are kept in SQLite, so scrapes don't bring them back, and they are hidden from the page and feeds. "Show discarded events" lists them with Restore buttons.
+- **Favorites:** the star on a card saves the event (the card gets a rose outline). the "Saved" chip next to the event count lists the saved ones, and `fav=1` works on `/feed.xml` too. Saving a discarded event restores it, and discarding a saved one unsaves it, so the two lists are never on at once. Favorites are kept in SQLite, and events are never deleted, so a favorite stays even after its source stops listing it.
 - **Push notifications** via [ntfy.sh](https://ntfy.sh) when new upcoming events are found. Nothing is sent when there is nothing new.
 - **Include/exclude filters** on title and description, case-insensitive.
 - **Manual refresh** with `POST /refresh` (bearer token required).
@@ -86,7 +87,7 @@ internal/config/        YAML loading, defaults, validation, filters
 internal/event/         Event type and stable IDs
 internal/source/        JSON-LD parser, page fetcher and WordPress Events Calendar API
 internal/sites/         HTML-scraped sources (Eventbook, iaBilet), isolated from the rest
-internal/store/         SQLite storage, dedupe and discards
+internal/store/         SQLite storage, dedupe, discards and favorites
 internal/feed/          RSS rendering (with image enclosures) and horizon filter
 internal/filter/        search filters shared by the page and feeds
 internal/notify/        ntfy notifier

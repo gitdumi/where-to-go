@@ -552,3 +552,14 @@ body {
 #filter-panel .card-body {
   overscroll-behavior: contain;
 }
+
+/* A saved event's card is outlined in rose. The star button carries the state,
+   so the outline follows it when only the button is swapped. */
+.event:has(.star-btn[aria-pressed="true"]) {
+  border-color: color-mix(in oklab, var(--color-rp-rose) 70%, transparent);
+}
+
+/* The Saved chip in the filter panel is a category-style chip in rose. */
+.saved-chip {
+  --cat: var(--color-rp-rose);
+}

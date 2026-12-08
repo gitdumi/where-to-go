@@ -522,3 +522,122 @@ func TestMergedEventsStaySorted(t *testing.T) {
 		t.Error("the merged card should be in the list, sorted by its own start")
 	}
 }
+
+// postForm is post for htmx with the filter form's values in the body.
+func postForm(t *testing.T, h http.Handler, path, form string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form))
+	req.Header.Set("HX-Request", "true")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestFavorites(t *testing.T) {
+	h := testHandler(t)
+	id := event.NewID("meetup", "https://example.com/1") // "Jazz night"
+	base := "/events/" + id
+
+	if body := do(t, h, "/events?fav=1").Body.String(); !strings.Contains(body, "No favorites yet") {
+		t.Errorf("favorites view should start empty:\n%s", body)
+	}
+
+	// In the main list, saving answers with the filled star only.
+	rec := post(t, h, base+"/favorite", true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("favorite: status %d", rec.Code)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `aria-pressed="true"`) || !strings.Contains(body, base+"/unfavorite") || strings.Contains(body, "on-now-box") {
+		t.Errorf("favorite should return the filled star button:\n%s", body)
+	}
+
+	body := do(t, h, "/events").Body.String()
+	if !strings.Contains(body, "Jazz night") || !strings.Contains(body, "Photo show") {
+		t.Error("saving should not hide anything from the main list")
+	}
+	if strings.Count(body, `aria-pressed="true"`) != 1 {
+		t.Errorf("exactly one card should show a filled star:\n%s", body)
+	}
+	body = do(t, h, "/events?fav=1").Body.String()
+	if !strings.Contains(body, "Jazz night") || strings.Contains(body, "Photo show") {
+		t.Errorf("favorites view should show only the saved event:\n%s", body)
+	}
+	if !strings.Contains(body, `hx-target="closest .event"`) {
+		t.Error("in the favorites view, unsaving should remove the card")
+	}
+
+	// Unsaving from the favorites view removes the card and updates the count.
+	rec = postForm(t, h, base+"/unfavorite", "fav=1")
+	if body := rec.Body.String(); rec.Code != http.StatusOK || !strings.Contains(body, `id="event-count"`) || strings.Contains(body, "Jazz night") {
+		t.Errorf("unfavorite in favorites view: %d\n%s", rec.Code, body)
+	}
+	if body := do(t, h, "/events?fav=1").Body.String(); strings.Contains(body, "Jazz night") {
+		t.Error("unsaved event still in favorites")
+	}
+
+	// Saving a discarded event restores it; discarding a saved one unsaves it.
+	post(t, h, base+"/discard", true)
+	postForm(t, h, base+"/favorite", "discarded=1")
+	if body := do(t, h, "/events?fav=1").Body.String(); !strings.Contains(body, "Jazz night") {
+		t.Error("saving a discarded event should restore and save it")
+	}
+	post(t, h, base+"/discard", true)
+	if body := do(t, h, "/events?fav=1").Body.String(); strings.Contains(body, "Jazz night") {
+		t.Error("discarding should unsave the event")
+	}
+
+	if rec := post(t, h, base+"/favorite", false); rec.Code != http.StatusBadRequest {
+		t.Errorf("favorite without HX-Request: status %d, want 400", rec.Code)
+	}
+}
+
+// An unknown ID is rejected before anything is written (see mark).
+func TestFavoriteUnknownEventLeavesNoMark(t *testing.T) {
+	h := testHandler(t)
+	unknown := event.NewID("meetup", "https://example.com/not-stored")
+	if rec := post(t, h, "/events/"+unknown+"/favorite", true); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown event: status %d, want 404", rec.Code)
+	}
+}
+
+func TestDiscardedListWinsOverFavorites(t *testing.T) {
+	h := testHandler(t)
+	id := event.NewID("meetup", "https://example.com/1") // "Jazz night"
+	post(t, h, "/events/"+id+"/discard", true)
+	body := do(t, h, "/events?discarded=1&fav=1").Body.String()
+	if !strings.Contains(body, "Jazz night") || strings.Contains(body, "No favorites yet") {
+		t.Errorf("with both set, the discarded list should show:\n%s", body)
+	}
+}
+
+func TestFavoritesSayHowManyFiltersHide(t *testing.T) {
+	h := testHandler(t)
+	jazz := event.NewID("meetup", "https://example.com/1")  // music
+	photo := event.NewID("meetup", "https://example.com/2") // art
+	post(t, h, "/events/"+jazz+"/favorite", true)
+
+	// The only favorite is music, so an art filter hides it.
+	body := do(t, h, "/events?fav=1&cat=art").Body.String()
+	if !strings.Contains(body, "1 saved event is hidden by your other filters.") || !strings.Contains(body, "show-all-saved") {
+		t.Errorf("should say one saved event is hidden:\n%s", body)
+	}
+	if strings.Contains(body, "No favorites yet") {
+		t.Error("the hidden note replaces the empty message")
+	}
+
+	// With one shown and one hidden, both the card and the note show.
+	post(t, h, "/events/"+photo+"/favorite", true)
+	body = do(t, h, "/events?fav=1&cat=art").Body.String()
+	if !strings.Contains(body, "Photo show") || !strings.Contains(body, "1 saved event is hidden") {
+		t.Errorf("should show the art favorite and note the hidden one:\n%s", body)
+	}
+
+	// Nothing hidden: no note, and none outside the favorites list.
+	if body := do(t, h, "/events?fav=1").Body.String(); strings.Contains(body, "saved-note") {
+		t.Error("no note when no favorite is hidden")
+	}
+	if body := do(t, h, "/events?cat=art").Body.String(); strings.Contains(body, "saved-note") {
+		t.Error("no note outside the favorites list")
+	}
+}

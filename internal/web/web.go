@@ -111,6 +111,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /events/{id}", s.handleDetail)
 	mux.HandleFunc("POST /events/{id}/discard", s.handleDiscard)
 	mux.HandleFunc("POST /events/{id}/restore", s.handleRestore)
+	mux.HandleFunc("POST /events/{id}/favorite", s.handleFavorite)
+	mux.HandleFunc("POST /events/{id}/unfavorite", s.handleUnfavorite)
 	mux.HandleFunc("GET /feed.xml", s.handleFeed)
 	mux.HandleFunc("GET /{category}", s.handleCategoryFeed)
 }
@@ -135,6 +137,10 @@ type view struct {
 	Primary    string // category for the placeholder icon and colour (see config.PrimaryCategory)
 	// ShowDiscarded gives the card a Restore button instead of Discard.
 	ShowDiscarded bool
+	// Favorite fills the card's star. FavoritesOnly means the list shows only
+	// favorites, so unstarring removes the card instead of emptying the star.
+	Favorite      bool
+	FavoritesOnly bool
 }
 
 type day struct {
@@ -145,16 +151,17 @@ type day struct {
 
 // page is the data for every template.
 type page struct {
-	Q          filter.Query
-	Categories []string
-	Sources    []string
-	Venues     []venueOption
-	Whens      []option
-	OnNow      []view // running events (exhibitions and the like), in their own collapsed section
-	Days       []day  // the rest, grouped by day and paged
-	Count      int    // all matching events, running ones included
-	HasMore    bool   // another page follows
-	NextURL    string // htmx URL that loads the next page
+	Q           filter.Query
+	Categories  []string
+	Sources     []string
+	Venues      []venueOption
+	Whens       []option
+	OnNow       []view // running events (exhibitions and the like), in their own collapsed section
+	Days        []day  // the rest, grouped by day and paged
+	Count       int    // all matching events, running ones included
+	HiddenSaved int    // in the favorites list, saved events the other filters hide
+	HasMore     bool   // another page follows
+	NextURL     string // htmx URL that loads the next page
 }
 
 var whenLabels = []option{
@@ -168,12 +175,12 @@ var whenLabels = []option{
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
 	now := time.Now() // one reading, so sorting and headings agree
-	events, venues, err := s.listing(r, q, now)
+	res, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "page", err)
 		return
 	}
-	s.render(w, "page", s.pageData(q, events, venues, pageNum(r), now))
+	s.render(w, "page", s.pageData(q, res, pageNum(r), now))
 }
 
 // handleEvents returns the results fragment for htmx and updates the browser
@@ -181,7 +188,7 @@ func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
 	now := time.Now() // one reading, so sorting and headings agree
-	events, venues, err := s.listing(r, q, now)
+	res, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "events", err)
 		return
@@ -191,7 +198,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		push = "/?" + enc
 	}
 	w.Header().Set("HX-Push-Url", push)
-	s.render(w, "fragment", s.pageData(q, events, venues, pageNum(r), now))
+	s.render(w, "fragment", s.pageData(q, res, pageNum(r), now))
 }
 
 // handleMore returns the next page's cards for the infinite scroll. It does not
@@ -199,12 +206,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMore(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
 	now := pinnedNow(r)
-	events, venues, err := s.listing(r, q, now)
+	res, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "more", err)
 		return
 	}
-	s.render(w, "moreResults", s.pageData(q, events, venues, pageNum(r), now))
+	s.render(w, "moreResults", s.pageData(q, res, pageNum(r), now))
 }
 
 // pageNum reads the 1-based page number from the request, defaulting to 1.
@@ -248,17 +255,25 @@ func (s *Server) writeFeed(w http.ResponseWriter, r *http.Request, q filter.Quer
 	w.Write([]byte(body))
 }
 
+// marks are the user's choices about events: the IDs discarded and saved.
+type marks struct {
+	discarded, favorite map[string]bool
+}
+
 // groups returns the upcoming, non-excluded events from enabled sources,
 // grouped so that the same event listed by several sources is one group (see
-// dedupe), and the IDs of discarded events.
-func (s *Server) groups(ctx context.Context, now time.Time) ([][]event.Event, map[string]bool, error) {
+// dedupe), and the discarded and saved event IDs.
+func (s *Server) groups(ctx context.Context, now time.Time) ([][]event.Event, marks, error) {
+	var m marks
 	all, err := s.store.All(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, m, err
 	}
-	discarded, err := s.store.DiscardedIDs(ctx)
-	if err != nil {
-		return nil, nil, err
+	if m.discarded, err = s.store.DiscardedIDs(ctx); err != nil {
+		return nil, m, err
+	}
+	if m.favorite, err = s.store.FavoriteIDs(ctx); err != nil {
+		return nil, m, err
 	}
 	var candidates []event.Event
 	for _, e := range s.cfg.Filters.Apply(feed.Upcoming(all, now, s.horizon)) {
@@ -266,7 +281,7 @@ func (s *Server) groups(ctx context.Context, now time.Time) ([][]event.Event, ma
 			candidates = append(candidates, e)
 		}
 	}
-	return dedupe.Groups(candidates), discarded, nil
+	return dedupe.Groups(candidates), m, nil
 }
 
 // collect returns the events to show for q, one per group, in display order.
@@ -276,20 +291,34 @@ func (s *Server) groups(ctx context.Context, now time.Time) ([][]event.Event, ma
 // shown is the best of those that pass, so a filtered view never shows a copy
 // that doesn't match. A group counts as discarded if any copy is discarded;
 // discarded groups are left out unless q.ShowDiscarded asks for only those.
-func (s *Server) collect(r *http.Request, q filter.Query, now time.Time) (all, matched []event.Event, err error) {
-	groups, discarded, err := s.groups(r.Context(), now)
+// Likewise a group is a favorite if any copy is saved, and q.Favorites keeps
+// only favorites.
+//
+// res holds the matched events, starred IDs and saved count; the caller adds
+// the venue dropdown, built from all.
+func (s *Server) collect(r *http.Request, q filter.Query, now time.Time) (all []event.Event, res results, err error) {
+	groups, m, err := s.groups(r.Context(), now)
 	if err != nil {
-		return nil, nil, err
+		return nil, results{}, err
 	}
+	res.starred = make(map[string]bool)
+	var matched []event.Event
 	anyVenue := q
 	anyVenue.Venue = ""
 	for _, group := range groups {
-		gone := false
+		gone, fav := false, false
 		for _, e := range group {
-			gone = gone || discarded[e.ID]
+			gone = gone || m.discarded[e.ID]
+			fav = fav || m.favorite[e.ID]
 		}
-		if gone != q.ShowDiscarded {
+		if gone != q.ShowDiscarded || (q.Favorites && !fav) {
 			continue
+		}
+		if fav {
+			res.saved++
+			for _, e := range group {
+				res.starred[e.ID] = true
+			}
 		}
 		var passAny, passAll []event.Event
 		for _, e := range group {
@@ -311,13 +340,14 @@ func (s *Server) collect(r *http.Request, q filter.Query, now time.Time) (all, m
 	// ordered by, so sort again.
 	feed.SortForDisplay(all, now)
 	feed.SortForDisplay(matched, now)
-	return all, matched, nil
+	res.events = matched
+	return all, res, nil
 }
 
 // matching returns the events that pass q, one per group, in display order.
 func (s *Server) matching(r *http.Request, q filter.Query, now time.Time) ([]event.Event, error) {
-	_, matched, err := s.collect(r, q, now)
-	return matched, err
+	_, res, err := s.collect(r, q, now)
+	return res.events, err
 }
 
 // eventID matches the hex SHA-256 IDs that event.NewID produces.
@@ -344,16 +374,31 @@ func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request) {
-	s.setDiscarded(w, r, true)
+	s.mark(w, r, "discard", s.store.Discard, true)
 }
 
 func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
-	s.setDiscarded(w, r, false)
+	s.mark(w, r, "restore", s.store.Restore, true)
 }
 
-// setDiscarded changes an event's discard state. It answers with an empty
-// body, which htmx uses to remove the event's card from the page.
-func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bool) {
+func (s *Server) handleFavorite(w http.ResponseWriter, r *http.Request) {
+	s.mark(w, r, "favorite", s.store.Favorite, false)
+}
+
+func (s *Server) handleUnfavorite(w http.ResponseWriter, r *http.Request) {
+	s.mark(w, r, "unfavorite", s.store.Unfavorite, false)
+}
+
+// mark applies a discard, restore, favorite or unfavorite to an event and to
+// every other copy of it (see dedupe), so a merged event never ends up half
+// marked.
+//
+// A card that leaves the list on screen is removed: the response's main
+// content is empty, and htmx swaps the card with it. Discard and restore
+// always remove it (removes is true). A favorite change removes it only from
+// the favorites and discarded lists; elsewhere the card stays and the response
+// is its new star button.
+func (s *Server) mark(w http.ResponseWriter, r *http.Request, what string, apply func(context.Context, ...string) error, removes bool) {
 	// Only htmx sends HX-Request. A plain cross-site form cannot set it, so this
 	// blocks forged requests from other websites.
 	if r.Header.Get("HX-Request") != "true" {
@@ -365,57 +410,71 @@ func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bo
 		http.Error(w, "bad event id", http.StatusBadRequest)
 		return
 	}
-	// Discard and restore act on every copy of a merged event, so a group is
-	// never left half discarded.
-	ids := []string{id}
-	groups, _, err := s.groups(r.Context(), time.Now())
+	// Check the event exists first, so an unknown ID leaves no mark behind.
+	e, ok, err := s.store.Get(r.Context(), id)
 	if err != nil {
-		s.fail(w, "discard", err)
+		s.fail(w, what, err)
 		return
 	}
-	for _, g := range groups {
-		if !containsID(g, id) {
-			continue
-		}
-		ids = ids[:0]
-		for _, e := range g {
-			ids = append(ids, e.ID)
-		}
-		break
+	if !ok {
+		http.NotFound(w, r)
+		return
 	}
-	for _, id := range ids {
-		if discard {
-			err = s.store.Discard(r.Context(), id)
-		} else {
-			err = s.store.Restore(r.Context(), id)
-		}
-		if err != nil {
-			s.fail(w, "discard", err)
-			return
-		}
+	ids, err := s.copyIDs(r.Context(), id)
+	if err != nil {
+		s.fail(w, what, err)
+		return
+	}
+	if err := apply(r.Context(), ids...); err != nil {
+		s.fail(w, what, err)
+		return
 	}
 
-	// The card is removed by swapping it with this response's main content,
-	// which is empty. The On now box and the event count come along as
-	// out-of-band updates, computed for the filters on screen: the button sits
-	// in the filter form, so htmx sends the form's values with the request.
+	// The buttons sit in the filter form, so htmx sends the form's values with
+	// the request: the response is computed for the filters on screen.
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	q := filter.Parse(r.PostForm, s.cfg)
-	now := time.Now()
-	events, venues, err := s.listing(r, q, now)
-	if err != nil {
-		s.fail(w, "discard", err)
+	if !removes && !q.Favorites && !q.ShowDiscarded {
+		s.render(w, "star", view{Event: e, Favorite: what == "favorite"})
 		return
 	}
-	s.render(w, "oobUpdates", s.pageData(q, events, venues, 1, now))
+	// The On now box and the event count come along as out-of-band updates.
+	now := time.Now()
+	res, err := s.listing(r, q, now)
+	if err != nil {
+		s.fail(w, what, err)
+		return
+	}
+	s.render(w, "oobUpdates", s.pageData(q, res, 1, now))
+}
+
+// copyIDs returns the IDs of every copy of the event with this ID, itself
+// included: the copies are the events dedupe merged it with.
+func (s *Server) copyIDs(ctx context.Context, id string) ([]string, error) {
+	groups, _, err := s.groups(ctx, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		if !containsID(g, id) {
+			continue
+		}
+		ids := make([]string, 0, len(g))
+		for _, e := range g {
+			ids = append(ids, e.ID)
+		}
+		return ids, nil
+	}
+	return []string{id}, nil
 }
 
 // pageData builds page n. Running events go into OnNow, all of them, shown in
 // a collapsed section on the first page; only the dated events are paged.
-func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOption, n int, now time.Time) page {
+func (s *Server) pageData(q filter.Query, res results, n int, now time.Time) page {
+	events := res.events
 	ongoing, dated := splitOngoing(events, now)
 
 	start, end := pageBounds(len(dated), n, s.cfg.PageSize)
@@ -423,16 +482,22 @@ func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOp
 	if start > 0 {
 		prevLabel = dayLabel(dated[start-1])
 	}
+	// Each card is told whether it is a favorite and which list it is in.
+	dress := func(v *view) {
+		v.ShowDiscarded = q.ShowDiscarded
+		v.Favorite = res.starred[v.Event.ID]
+		v.FavoritesOnly = q.Favorites
+	}
 	days := groupByDay(dated[start:end], s.cfg, prevLabel, now)
 	for i := range days {
 		for j := range days[i].Events {
-			days[i].Events[j].ShowDiscarded = q.ShowDiscarded
+			dress(&days[i].Events[j])
 		}
 	}
 	var onNow []view
 	for _, e := range ongoing {
 		v := newView(e, s.cfg, now)
-		v.ShowDiscarded = q.ShowDiscarded
+		dress(&v)
 		onNow = append(onNow, v)
 	}
 
@@ -440,17 +505,27 @@ func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOp
 	next.Set("page", strconv.Itoa(n+1))
 	next.Set("at", strconv.FormatInt(now.Unix(), 10))
 	return page{
-		Q:          q,
-		Categories: s.cfg.CategoryNames(),
-		Sources:    s.cfg.SourceNames(),
-		Venues:     venues,
-		Whens:      whenLabels,
-		OnNow:      onNow,
-		Days:       days,
-		Count:      len(events),
-		HasMore:    end < len(dated),
-		NextURL:    "/events/more?" + next.Encode(),
+		Q:           q,
+		Categories:  s.cfg.CategoryNames(),
+		Sources:     s.cfg.SourceNames(),
+		Venues:      res.venues,
+		Whens:       whenLabels,
+		OnNow:       onNow,
+		Days:        days,
+		Count:       len(events),
+		HiddenSaved: hiddenSaved(q, res),
+		HasMore:     end < len(dated),
+		NextURL:     "/events/more?" + next.Encode(),
 	}
+}
+
+// hiddenSaved is how many favorites the filters other than Saved hide, so the
+// favorites list can say why it is shorter than expected. Zero outside it.
+func hiddenSaved(q filter.Query, res results) int {
+	if !q.Favorites {
+		return 0
+	}
+	return res.saved - len(res.events)
 }
 
 // pinnedNow is the time the first page was built, carried in the "load more"
@@ -525,35 +600,43 @@ type venueOption struct {
 	Count int
 }
 
+// results are what a page of the list is built from.
+type results struct {
+	events  []event.Event   // the events to show, in display order
+	venues  []venueOption   // the venue dropdown
+	starred map[string]bool // IDs of favorite events
+	saved   int             // favorite events that aren't discarded, before the other filters
+}
+
 // listing returns the events for the page and the venue dropdown. The dropdown
 // is built from events matching the other filters, so it only offers venues
 // that have results. The venue filter is applied after that.
-func (s *Server) listing(r *http.Request, q filter.Query, now time.Time) ([]event.Event, []venueOption, error) {
-	all, matched, err := s.collect(r, q, now)
+func (s *Server) listing(r *http.Request, q filter.Query, now time.Time) (results, error) {
+	all, res, err := s.collect(r, q, now)
 	if err != nil {
-		return nil, nil, err
+		return results{}, err
 	}
-	venues := venueOptions(all)
+	res.venues = venueOptions(all)
 
 	if q.Venue == "" {
-		return matched, venues, nil
+		return res, nil
 	}
 	// Keep a selected venue in the dropdown even if no current event has it,
 	// so the user can see which filter is active.
 	found := false
-	for _, v := range venues {
+	for _, v := range res.venues {
 		if strings.EqualFold(v.Name, q.Venue) {
 			found = true
 			break
 		}
 	}
 	if !found {
-		venues = append(venues, venueOption{Name: q.Venue})
+		res.venues = append(res.venues, venueOption{Name: q.Venue})
 	}
 
 	// matched already applies the venue, per copy: a merged event is found
 	// by either copy's venue name.
-	return matched, venues, nil
+	return res, nil
 }
 
 // venueOptions counts events per venue, case-insensitively, sorted by name.

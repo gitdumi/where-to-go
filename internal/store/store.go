@@ -44,7 +44,7 @@ func Open(path string) (*Store, error) {
 	}
 	// SQLite allows one writer at a time; a single connection avoids SQLITE_BUSY.
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + schemaDiscarded); err != nil {
+	if _, err := db.Exec(schema + schemaDiscarded + schemaFavorites); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("create schema: %w", err)
 	}

@@ -62,9 +62,25 @@
               {{template "chevron"}}
             </button>
             <div class="card-body gap-4 p-4 pt-0 sm:h-full sm:overflow-y-auto sm:pt-4">
-              <p id="event-count" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
-                {{template "countText" .}}
-              </p>
+              <!-- The count, with the Saved chip that lists only favorites. The
+                   chip stays put; only the count is replaced on updates. The
+                   count says just "N events" and never wraps: the chip and the
+                   discarded toggle show which list it counts, and a longer
+                   label would push the panel down when it changes. -->
+              <div class="flex items-center justify-between gap-2">
+                <p id="event-count" class="flex grow-0 items-baseline gap-1.5 whitespace-nowrap text-sm text-base-content/70">
+                  {{template "countText" .}}
+                </p>
+                <label class="btn btn-sm cat-chip saved-chip gap-1" title="Show only favorites">
+                  <input
+                    type="checkbox"
+                    class="sr-only"
+                    name="fav"
+                    value="1"
+                    {{if .Q.Favorites}}checked{{end}}
+                  />{{template "starIcon" true}}Saved</label
+                >
+              </div>
               <div class="panel-section flex flex-col gap-2">
                 <select name="when" aria-label="When" class="select w-full">
                   <option value="" disabled hidden{{if not .Q.When}} selected{{end}}>When?</option>
@@ -106,11 +122,7 @@
                       class="sr-only"
                       name="cat"
                       value="{{.}}"
-                      {{if
-                      has
-                      $.Q.Categories
-                      .}}
-                      checked{{end}}
+                      {{if has $.Q.Categories .}}checked{{end}}
                     />{{.}}</label
                   >{{end}}
                 </div>
@@ -125,11 +137,9 @@
                     class="toggle toggle-sm"
                     name="discarded"
                     value="1"
-                    {{if
-                    .Q.ShowDiscarded}}
-                    checked{{end}}
+                    {{if .Q.ShowDiscarded}}checked{{end}}
                   />
-                  <span class="text-sm">Show discarded events instead</span>
+                  <span class="text-sm">Show discarded events</span>
                 </label>
                 <button id="clear-filters" type="button" class="btn btn-ghost btn-sm w-full">
                   Clear all filters
@@ -203,17 +213,25 @@
 
         // Clear all filters: blank every filter control, then ask htmx for the
         // unfiltered results. The form's own reset would restore the values the
-        // page was rendered with, so each control is cleared by hand.
-        document.getElementById("clear-filters").addEventListener("click", function () {
+        // page was rendered with, so each control is cleared by hand. keepSaved
+        // leaves the Saved chip on, for "Show all saved".
+        function clearFilters(keepSaved) {
           var form = document.getElementById("filters");
           form.querySelector("#q").value = "";
           form.querySelectorAll('input[type="checkbox"]').forEach(function (box) {
-            box.checked = false;
+            box.checked = keepSaved && box.name === "fav";
           });
           form.querySelector('select[name="when"]').selectedIndex = 0;
           form.querySelector('select[name="source"]').selectedIndex = 0;
           ts.clear(true);
           htmx.trigger(form, "change");
+        }
+        document.getElementById("clear-filters").addEventListener("click", function () {
+          clearFilters(false);
+        });
+        // The button sits in the results, which are replaced, so listen on the page.
+        document.addEventListener("click", function (e) {
+          if (e.target.closest(".show-all-saved")) clearFilters(true);
         });
 
         // Enter picks the highlighted venue. It never adds a line break or submits the
@@ -290,12 +308,19 @@
         results.querySelectorAll("section.day").forEach(function (day) {
           if (!day.querySelector(".event")) day.remove();
         });
-        if (!results.querySelector(".event") && !results.querySelector(".sentinel, .empty-note")) {
+        // The hidden-saved note stays when the last card goes: it still says why
+        // the list is empty.
+        if (!results.querySelector(".event") && !results.querySelector(".sentinel, .empty-note, .saved-note")) {
           var discarded = document.querySelector('input[name="discarded"]');
+          var fav = document.querySelector('input[name="fav"]');
           var note = document.createElement("p");
           note.className = "empty-note py-12 text-center text-base-content/60";
           note.textContent =
-            discarded && discarded.checked ? "Nothing discarded." : "No events match these filters.";
+            discarded && discarded.checked
+              ? "Nothing discarded."
+              : fav && fav.checked
+                ? "No favorites yet. Save events with their star."
+                : "No events match these filters.";
           results.appendChild(note);
         }
       });
@@ -307,6 +332,20 @@
         var modal = document.getElementById("event-modal");
         modal.querySelector(".modal-box").scrollTop = 0;
         if (!modal.open) modal.showModal();
+      });
+    </script>
+    <script>
+      // Favorites and discards exclude each other, so turning one list on
+      // turns the other off before the form sends its change.
+      document.addEventListener("DOMContentLoaded", function () {
+        var fav = document.querySelector('input[name="fav"]');
+        var discarded = document.querySelector('input[name="discarded"]');
+        fav.addEventListener("change", function () {
+          if (fav.checked) discarded.checked = false;
+        });
+        discarded.addEventListener("change", function () {
+          if (discarded.checked) fav.checked = false;
+        });
       });
     </script>
     <script>
@@ -432,21 +471,32 @@
 {{end}} {{define "countText"}}<span
   class="event-count-number text-3xl font-bold leading-none tabular-nums text-rp-rose"
   >{{.Count}}</span
-><span>event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}{{template "oobUpdates" .}}{{end}} {{define "oobUpdates"}}
+><span>event{{if ne .Count 1}}s{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}{{template "oobUpdates" .}}{{end}} {{define "oobUpdates"}}
 <!-- Sent with filter changes, discards and restores: the parts outside the list. -->
 <div id="on-now-box" hx-swap-oob="innerHTML">{{template "onNow" .}}</div>
-<p id="event-count" hx-swap-oob="true" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
+<p id="event-count" hx-swap-oob="true" class="flex grow-0 items-baseline gap-1.5 whitespace-nowrap text-sm text-base-content/70">
   {{template "countText" .}}
 </p>
-{{end}} {{define "results"}} {{if .Days}}{{template "days" .}}{{else if .OnNow}}
+{{end}} {{define "results"}} {{template "savedNote" .}} {{if .Days}}{{template "days" .}}{{else if .OnNow}}
 <p class="empty-note py-12 text-center text-base-content/60">
   No dated events match. The running ones are in On now, above.
 </p>
-{{else}}
+{{else if not .HiddenSaved}}
 <p class="empty-note py-12 text-center text-base-content/60">
-  {{if .Q.ShowDiscarded}}Nothing discarded.{{else}}No events match these filters.{{end}}
+  {{if .Q.ShowDiscarded}}Nothing discarded.{{else if .Q.Favorites}}No favorites yet. Save events with their star.{{else}}No events match these filters.{{end}}
 </p>
-{{end}} {{template "sentinel" .}}{{end}} {{define "moreResults"}}{{template "days" .}}{{template
+{{end}} {{template "sentinel" .}}{{end}} {{define "savedNote"}}{{with .HiddenSaved}}
+<!-- In the favorites list: how many saved events the other filters hide. When
+     nothing is left to show, it is the whole message. -->
+<p
+  class="saved-note flex flex-wrap items-center justify-center gap-x-2 px-2 text-center text-base-content/70 sm:px-4 {{if or $.Days $.OnNow}}py-3 text-sm{{else}}py-12{{end}}"
+>
+  <span>{{.}} saved event{{if ne . 1}}s are{{else}} is{{end}} hidden by your other filters.</span>
+  <button type="button" class="show-all-saved link link-hover font-semibold text-rp-rose">
+    Show all saved
+  </button>
+</p>
+{{end}}{{end}} {{define "moreResults"}}{{template "days" .}}{{template
 "sentinel" .}}{{end}} {{define "onNow"}}{{with .OnNow}}
 <!-- Running exhibitions and the like, in their own box that takes one line
      until opened. It opens by itself when there is nothing else to show. -->
@@ -465,19 +515,22 @@
 </details>
 {{end}}{{end}} {{define "card"}}
     <article class="event card card-side relative border border-base-300 bg-base-100 shadow-sm">
-      <!-- Inset from the corner by the card's padding (p-3, sm:p-4), so it
-           lines up with the Discard button in the opposite corner. -->
-      <button
-        type="button"
-        class="btn btn-ghost btn-xs btn-circle absolute right-3 top-3 z-[1] text-base-content/60 sm:right-4 sm:top-4"
-        title="Details"
-        aria-label="Details: {{.Event.Title}}"
-        hx-get="/events/{{.Event.ID}}"
-        hx-target="#event-modal-content"
-        hx-swap="innerHTML"
-      >
-        {{template "infoIcon"}}
-      </button>
+      <!-- Star and info, inset from the corner by the card's padding (p-3,
+           sm:p-4), so they line up with the Discard button below them. -->
+      <div class="absolute right-3 top-3 z-[1] flex items-center gap-1 sm:right-4 sm:top-4">
+        {{template "star" .}}
+        <button
+          type="button"
+          class="btn btn-ghost btn-xs btn-circle text-base-content/60"
+          title="Details"
+          aria-label="Details: {{.Event.Title}}"
+          hx-get="/events/{{.Event.ID}}"
+          hx-target="#event-modal-content"
+          hx-swap="innerHTML"
+        >
+          {{template "infoIcon"}}
+        </button>
+      </div>
       {{if .Event.Image}}
       <figure class="w-24 shrink-0 sm:w-28">
         <img
@@ -490,8 +543,8 @@
       </figure>
       {{else}}{{template "placeholder" .}}{{end}}
       <div class="card-body min-w-0 gap-1 p-3 sm:p-4">
-        <!-- Right padding keeps the title clear of the info button above it. -->
-        <h3 class="pr-7 text-base font-semibold">
+        <!-- Right padding keeps the title clear of the star and info buttons. -->
+        <h3 class="pr-14 text-base font-semibold">
           <a class="link link-hover" href="{{.Event.URL}}" target="_blank" rel="noopener"
             >{{.Event.Title}}</a
           >
@@ -529,7 +582,34 @@
         </div>
       </div>
     </article>
-{{end}} {{define "days"}}{{range .Days}}
+{{end}} {{define "star"}}<!-- Saves or unsaves the event. Where that takes the card out of the list
+     (unsaving among favorites, saving a discarded event restores it) the card
+     is removed; elsewhere only the button is replaced, filled or emptied. -->
+<button
+  type="button"
+  class="star-btn btn btn-xs btn-ghost btn-circle {{if .Favorite}}text-rp-rose{{else}}text-base-content/60{{end}}"
+  aria-pressed="{{if .Favorite}}true{{else}}false{{end}}"
+  title="{{if .Favorite}}Remove from favorites{{else}}Save to favorites{{end}}"
+  aria-label="{{if .Favorite}}Remove from favorites{{else}}Save to favorites{{end}}: {{.Event.Title}}"
+  hx-post="/events/{{.Event.ID}}/{{if .Favorite}}unfavorite{{else}}favorite{{end}}"
+  {{if or .FavoritesOnly .ShowDiscarded}}hx-target="closest .event"{{else}}hx-target="this"{{end}}
+  hx-swap="outerHTML"
+>
+  {{template "starIcon" .Favorite}}
+</button>
+{{end}} {{define "starIcon"}}<!-- Lucide star, filled when the argument is true. --><svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  fill="{{if .}}currentColor{{else}}none{{end}}"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="size-4"
+  aria-hidden="true"
+>
+  <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />
+</svg>{{end}} {{define "days"}}{{range .Days}}
 <section class="day mb-4">
   {{if not .Continued}}
   <h2

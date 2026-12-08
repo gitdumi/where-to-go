@@ -24,12 +24,15 @@ type Query struct {
 	// ShowDiscarded selects the discarded events instead of the others. The
 	// web page uses it to review and restore discards; feeds never set it.
 	ShowDiscarded bool
+	// Favorites keeps only the saved events. Feeds honour it too (fav=1).
+	Favorites bool
 }
 
 // Whens lists the valid values of Query.When.
 var Whens = []string{"", "today", "weekend", "week", "30days"}
 
-// Parse reads a Query from URL parameters: cat (repeatable), source, when and q.
+// Parse reads a Query from URL parameters: cat (repeatable), source, venue,
+// when, q, discarded and fav.
 // Unknown categories and unknown when values are ignored.
 func Parse(v url.Values, cfg *config.Config) Query {
 	q := Query{
@@ -37,6 +40,12 @@ func Parse(v url.Values, cfg *config.Config) Query {
 		Venue:         strings.TrimSpace(v.Get("venue")),
 		Text:          strings.TrimSpace(v.Get("q")),
 		ShowDiscarded: v.Get("discarded") == "1",
+		Favorites:     v.Get("fav") == "1",
+	}
+	// Favorites and discards exclude each other, so asking for both would
+	// always be empty. The discarded list wins.
+	if q.ShowDiscarded {
+		q.Favorites = false
 	}
 	for _, c := range v["cat"] {
 		if cfg.HasCategory(c) && !contains(q.Categories, c) {
@@ -71,6 +80,9 @@ func (q Query) Values() url.Values {
 	}
 	if q.ShowDiscarded {
 		v.Set("discarded", "1")
+	}
+	if q.Favorites {
+		v.Set("fav", "1")
 	}
 	return v
 }
