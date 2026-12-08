@@ -61,7 +61,7 @@
               <span aria-hidden="true">▾</span>
             </button>
             <div class="card-body gap-4 p-4 pt-0 sm:h-full sm:overflow-y-auto sm:pt-4">
-              <p id="event-count" class="grow-0 text-sm text-base-content/70">
+              <p id="event-count" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
                 {{template "countText" .}}
               </p>
               <div class="panel-section flex flex-col gap-2">
@@ -340,9 +340,11 @@
     >
   </div>
 </div>
-{{end}} {{define "countText"}}{{.Count}} event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}}
-discarded{{end}}{{end}} {{define "fragment"}}{{template "results" .}}
-<p id="event-count" hx-swap-oob="true" class="grow-0 text-sm text-base-content/70">
+{{end}} {{define "countText"}}<span
+  class="event-count-number text-3xl font-bold leading-none tabular-nums text-rp-rose"
+  >{{.Count}}</span
+><span>event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}
+<p id="event-count" hx-swap-oob="true" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
   {{template "countText" .}}
 </p>
 {{end}} {{define "results"}} {{if .Days}}{{template "days" .}}{{else}}

@@ -323,3 +323,13 @@ func TestPlaceholderForEventsWithoutImage(t *testing.T) {
 		t.Error("the music card should show the music icon")
 	}
 }
+
+func TestEventCountStandsOut(t *testing.T) {
+	h := testHandler(t)
+	for _, path := range []string{"/", "/events"} { // the page, and the fragment htmx swaps in
+		body := do(t, h, path).Body.String()
+		if !strings.Contains(body, `event-count-number`) || !strings.Contains(body, ">2</span") {
+			t.Errorf("%s: the count should be its own highlighted number:\n%s", path, body)
+		}
+	}
+}
