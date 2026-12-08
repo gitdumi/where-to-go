@@ -131,6 +131,8 @@ type view struct {
 	When       string
 	Categories []string
 	Primary    string // category for the placeholder icon and colour (see config.PrimaryCategory)
+	// ShowDiscarded gives the card a Restore button instead of Discard.
+	ShowDiscarded bool
 }
 
 type day struct {
@@ -146,8 +148,9 @@ type page struct {
 	Sources    []string
 	Venues     []venueOption
 	Whens      []option
-	Days       []day
-	Count      int
+	OnNow      []view // running events (exhibitions and the like), in their own collapsed section
+	Days       []day  // the rest, grouped by day and paged
+	Count      int    // all matching events, running ones included
 	HasMore    bool   // another page follows
 	NextURL    string // htmx URL that loads the next page
 }
@@ -193,7 +196,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 // change the browser URL or the feed link.
 func (s *Server) handleMore(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
-	now := time.Now() // one reading, so sorting and headings agree
+	now := pinnedNow(r)
 	events, venues, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "more", err)
@@ -286,12 +289,7 @@ func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, "eventDetail", view{
-		Event:      e,
-		When:       feed.WhenText(e, time.Now()),
-		Categories: s.cfg.CategoriesOf(e),
-		Primary:    s.cfg.PrimaryCategory(e),
-	})
+	s.render(w, "eventDetail", newView(e, s.cfg, time.Now()))
 }
 
 func (s *Server) handleDiscard(w http.ResponseWriter, r *http.Request) {
@@ -326,27 +324,102 @@ func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bo
 		s.fail(w, "discard", err)
 		return
 	}
-	w.WriteHeader(http.StatusOK)
+
+	// The card is removed by swapping it with this response's main content,
+	// which is empty. The On now box and the event count come along as
+	// out-of-band updates, computed for the filters on screen: the button sits
+	// in the filter form, so htmx sends the form's values with the request.
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	q := filter.Parse(r.PostForm, s.cfg)
+	now := time.Now()
+	events, venues, err := s.listing(r, q, now)
+	if err != nil {
+		s.fail(w, "discard", err)
+		return
+	}
+	s.render(w, "oobUpdates", s.pageData(q, events, venues, 1, now))
 }
 
+// pageData builds page n. Running events go into OnNow, all of them, shown in
+// a collapsed section on the first page; only the dated events are paged.
 func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOption, n int, now time.Time) page {
-	start, end := pageBounds(len(events), n, s.cfg.PageSize)
+	ongoing, dated := splitOngoing(events, now)
+
+	start, end := pageBounds(len(dated), n, s.cfg.PageSize)
 	prevLabel := ""
 	if start > 0 {
-		prevLabel = dayLabel(events[start-1], now)
+		prevLabel = dayLabel(dated[start-1])
 	}
+	days := groupByDay(dated[start:end], s.cfg, prevLabel, now)
+	for i := range days {
+		for j := range days[i].Events {
+			days[i].Events[j].ShowDiscarded = q.ShowDiscarded
+		}
+	}
+	var onNow []view
+	for _, e := range ongoing {
+		v := newView(e, s.cfg, now)
+		v.ShowDiscarded = q.ShowDiscarded
+		onNow = append(onNow, v)
+	}
+
 	next := q.Values()
 	next.Set("page", strconv.Itoa(n+1))
+	next.Set("at", strconv.FormatInt(now.Unix(), 10))
 	return page{
 		Q:          q,
 		Categories: s.cfg.CategoryNames(),
 		Sources:    s.cfg.SourceNames(),
 		Venues:     venues,
 		Whens:      whenLabels,
-		Days:       groupByDay(events[start:end], s.cfg, prevLabel, now),
+		OnNow:      onNow,
+		Days:       days,
 		Count:      len(events),
-		HasMore:    end < len(events),
+		HasMore:    end < len(dated),
 		NextURL:    "/events/more?" + next.Encode(),
+	}
+}
+
+// pinnedNow is the time the first page was built, carried in the "load more"
+// URL (at=unix seconds), so every page of one list splits running and dated
+// events the same way. Without it, an event starting between two scrolls would
+// move to On now and shift the later pages by one. A missing or implausible
+// value (more than a day off) falls back to the current time.
+func pinnedNow(r *http.Request) time.Time {
+	now := time.Now()
+	at, err := strconv.ParseInt(r.URL.Query().Get("at"), 10, 64)
+	if err != nil {
+		return now
+	}
+	t := time.Unix(at, 0)
+	if d := now.Sub(t); d < -time.Hour || d > 24*time.Hour {
+		return now
+	}
+	return t
+}
+
+// splitOngoing separates running events from the rest, keeping their order.
+func splitOngoing(events []event.Event, now time.Time) (ongoing, dated []event.Event) {
+	for _, e := range events {
+		if feed.Ongoing(e, now) {
+			ongoing = append(ongoing, e)
+		} else {
+			dated = append(dated, e)
+		}
+	}
+	return ongoing, dated
+}
+
+// newView is what a card shows for e.
+func newView(e event.Event, cfg *config.Config, now time.Time) view {
+	return view{
+		Event:      e,
+		When:       feed.WhenText(e, now),
+		Categories: cfg.CategoriesOf(e),
+		Primary:    cfg.PrimaryCategory(e),
 	}
 }
 
@@ -435,35 +508,23 @@ func venueOptions(events []event.Event) []venueOption {
 	return out
 }
 
-// onNowLabel heads the running events (exhibitions and the like) at the top.
-const onNowLabel = "On now"
-
-// dayLabel is the heading an event is listed under: "On now" while it is
-// running, otherwise its Bucharest calendar day.
-func dayLabel(e event.Event, now time.Time) string {
-	if feed.Ongoing(e, now) {
-		return onNowLabel
-	}
+// dayLabel is the heading an event is listed under: its Bucharest calendar day.
+func dayLabel(e event.Event) string {
 	return e.Start.In(feed.Bucharest).Format("Mon 02 Jan 2006")
 }
 
-// groupByDay buckets events under their headings (see dayLabel). Input must be
-// in feed.Upcoming order: running events first, then by start.
-// prevLabel is the heading of the last event on the previous page, if any.
+// groupByDay buckets dated events under their day headings. Input must be
+// sorted by start. prevLabel is the heading of the last event on the previous
+// page, if any.
 func groupByDay(events []event.Event, cfg *config.Config, prevLabel string, now time.Time) []day {
 	var days []day
 	for _, e := range events {
-		label := dayLabel(e, now)
+		label := dayLabel(e)
 		if len(days) == 0 || days[len(days)-1].Label != label {
 			days = append(days, day{Label: label, Continued: len(days) == 0 && label == prevLabel})
 		}
 		d := &days[len(days)-1]
-		d.Events = append(d.Events, view{
-			Event:      e,
-			When:       feed.WhenText(e, now),
-			Categories: cfg.CategoriesOf(e),
-			Primary:    cfg.PrimaryCategory(e),
-		})
+		d.Events = append(d.Events, newView(e, cfg, now))
 	}
 	return days
 }

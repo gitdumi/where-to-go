@@ -1,12 +1,14 @@
 package web
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -19,8 +21,20 @@ import (
 
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
+	return testHandlerSeeded(t)
+}
+
+// testHandlerSeeded is testHandler with extra events in the store.
+func testHandlerSeeded(t *testing.T, extra ...event.Event) http.Handler {
+	t.Helper()
+	return testHandlerPaged(t, 0, extra...)
+}
+
+// testHandlerPaged is testHandlerSeeded with page_size set (0 leaves the default).
+func testHandlerPaged(t *testing.T, pageSize int, extra ...event.Event) http.Handler {
+	t.Helper()
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
-	body := `
+	body := fmt.Sprintf("page_size: %d\n", pageSize) + `
 public_url: "http://pi.example:8080"
 sources:
   - name: meetup
@@ -49,6 +63,7 @@ categories:
 		{Title: "Jazz night", URL: "https://example.com/1", Start: soon, Venue: "Control", Source: "meetup"},
 		{Title: "Photo show", URL: "https://example.com/2", Start: soon, Source: "meetup"},
 	}
+	seed = append(seed, extra...)
 	for i := range seed {
 		seed[i].ID = event.NewID("meetup", seed[i].URL)
 	}
@@ -243,7 +258,7 @@ func TestGroupByDayContinuesAcrossPages(t *testing.T) {
 	day := time.Date(2026, 12, 9, 20, 0, 0, 0, feed.Bucharest)
 	evs := []event.Event{{Title: "a", Start: day}, {Title: "b", Start: day.Add(time.Hour)}}
 	before := day.Add(-24 * time.Hour)
-	days := groupByDay(evs, cfg, dayLabel(evs[0], before), before)
+	days := groupByDay(evs, cfg, dayLabel(evs[0]), before)
 	if len(days) != 1 || !days[0].Continued {
 		t.Errorf("first group should be continued from the previous page: %+v", days)
 	}
@@ -252,17 +267,100 @@ func TestGroupByDayContinuesAcrossPages(t *testing.T) {
 	}
 }
 
-func TestRunningEventsGoUnderOnNow(t *testing.T) {
-	cfg := &config.Config{}
+func TestSplitOngoing(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, feed.Bucharest)
 	exhibition := event.Event{Title: "BAD", Start: now.AddDate(0, -1, 0), End: now.AddDate(0, 3, 0)}
 	concert := event.Event{Title: "Jazz", Start: now.Add(8 * time.Hour)}
-	days := groupByDay([]event.Event{exhibition, concert}, cfg, "", now)
-	if len(days) != 2 || days[0].Label != onNowLabel || days[1].Label != "Wed 09 Dec 2026" {
-		t.Fatalf("headings = %+v, want On now then the concert's day", days)
+	ongoing, dated := splitOngoing([]event.Event{exhibition, concert}, now)
+	if len(ongoing) != 1 || ongoing[0].Title != "BAD" || len(dated) != 1 || dated[0].Title != "Jazz" {
+		t.Errorf("ongoing=%v dated=%v", ongoing, dated)
 	}
-	if got := days[0].Events[0].When; !strings.HasPrefix(got, "Until ") {
-		t.Errorf("running event shows %q, want Until ...", got)
+}
+
+func TestOnNowSection(t *testing.T) {
+	running := event.Event{Title: "BAD exhibition", URL: "https://example.com/bad", Source: "meetup",
+		Start: time.Now().AddDate(0, -1, 0), End: time.Now().AddDate(0, 3, 0)}
+	h := testHandlerSeeded(t, running)
+
+	page := do(t, h, "/").Body.String()
+	if !strings.Contains(page, `id="on-now-box"`) || !strings.Contains(page, `id="on-now"`) || strings.Contains(page, "open data-auto-open") {
+		t.Fatalf("running events should be in a collapsed On now box:\n%s", page)
+	}
+	if strings.Index(page, `id="on-now-box"`) > strings.Index(page, `class="results-box`) {
+		t.Error("the On now box should sit above the scrolling list")
+	}
+	if strings.Index(page, "BAD exhibition") > strings.Index(page, "Jazz night") {
+		t.Error("the On now section should come before the dated events")
+	}
+
+	// A filter change sends the box along with the results.
+	body := do(t, h, "/events").Body.String()
+	if !strings.Contains(body, `<div id="on-now-box" hx-swap-oob="true"`) {
+		t.Fatalf("the fragment should update the On now box:\n%s", body)
+	}
+	if !strings.Contains(body, `class="on-now-count">1<`) || !strings.Contains(body, "Until ") {
+		t.Error("the section should count its events, and cards say Until ...")
+	}
+	if !strings.Contains(body, `class="event-count-number`) || !strings.Contains(body, ">3</span") {
+		t.Error("the event count should include running events")
+	}
+
+	// Nothing else matches: the section opens by itself.
+	body = do(t, h, "/events?q=bad+exhibition").Body.String()
+	if !strings.Contains(body, "open data-auto-open") || !strings.Contains(body, "running ones are in On now") {
+		t.Errorf("with only running events, the section should be open and the list say why it is empty:\n%s", body)
+	}
+
+	// Nothing running: the box is hidden, so it leaves no gap.
+	if page := do(t, testHandler(t), "/").Body.String(); !strings.Contains(page, `<div id="on-now-box" class="shrink-0" hidden>`) {
+		t.Error("with nothing running, the On now box should be hidden")
+	}
+
+}
+
+func TestOnNowPagingAndDiscard(t *testing.T) {
+	running := event.Event{Title: "BAD exhibition", URL: "https://example.com/bad", Source: "meetup",
+		Start: time.Now().AddDate(0, -1, 0), End: time.Now().AddDate(0, 3, 0)}
+	h := testHandlerPaged(t, 1, running) // one dated event per page
+
+	first := do(t, h, "/events").Body.String()
+	m := regexp.MustCompile(`hx-get="(/events/more\?[^"]*)"`).FindStringSubmatch(first)
+	if m == nil || !strings.Contains(m[1], "at=") {
+		t.Fatalf("the load-more link should pin the time with at=:\n%s", first)
+	}
+	more := do(t, h, strings.ReplaceAll(m[1], "&amp;", "&")).Body.String()
+	if strings.Count(more, "<article") != 1 || strings.Contains(more, "BAD exhibition") || strings.Contains(more, "on-now") {
+		t.Errorf("page 2 should hold the next dated event only, without On now:\n%s", more)
+	}
+	if !strings.Contains(first+more, "Jazz night") || !strings.Contains(first+more, "Photo show") {
+		t.Error("the two pages together should show both dated events")
+	}
+
+	// Discarding the only running event hides the box and updates the count.
+	req := httptest.NewRequest(http.MethodPost, "/events/"+event.NewID("meetup", running.URL)+"/discard", nil)
+	req.Header.Set("HX-Request", "true")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `<div id="on-now-box" hx-swap-oob="true" class="shrink-0" hidden>`) {
+		t.Fatalf("discard should hide the emptied On now box: %d\n%s", rec.Code, body)
+	}
+	if !strings.Contains(body, `id="event-count" hx-swap-oob="true"`) || !strings.Contains(body, ">2</span") {
+		t.Errorf("discard should update the event count to 2:\n%s", body)
+	}
+}
+
+func TestPinnedNow(t *testing.T) {
+	at := time.Now().Add(-10 * time.Minute).Unix()
+	r := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/events/more?at=%d", at), nil)
+	if got := pinnedNow(r).Unix(); got != at {
+		t.Errorf("pinnedNow = %d, want %d", got, at)
+	}
+	for _, bad := range []string{"", "x", "1"} { // missing, garbage, 1970
+		r := httptest.NewRequest(http.MethodGet, "/events/more?at="+bad, nil)
+		if d := time.Since(pinnedNow(r)); d < 0 || d > time.Minute {
+			t.Errorf("at=%q should fall back to now", bad)
+		}
 	}
 }
 

@@ -137,10 +137,16 @@
             </div>
           </aside>
 
-          <div
-            class="results-box results-surface min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-box border border-base-300"
-          >
-            <main id="results" class="pb-4">{{template "results" .}}</main>
+          <!-- The results column: the On now box, a gap, then the scrolling list. -->
+          <div class="results-column flex min-h-0 flex-1 flex-col gap-3">
+            <div id="on-now-box" class="shrink-0" {{if not .OnNow}}hidden{{end}}>
+              {{template "onNow" .}}
+            </div>
+            <div
+              class="results-box results-surface min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-box border border-base-300"
+            >
+              <main id="results" class="pb-4">{{template "results" .}}</main>
+            </div>
           </div>
         </div>
       </form>
@@ -221,6 +227,34 @@
           },
           true,
         );
+      });
+    </script>
+    <script>
+      // The "On now" section starts collapsed. Once opened or closed, it stays
+      // that way as filter changes, discards and restores reload it (until a
+      // page reload). When the server opened it because nothing else matches,
+      // it is shown open; closing it then counts as the user's choice.
+      var onNowOpen = null;
+      document.addEventListener(
+        "toggle",
+        function (e) {
+          var section = e.target;
+          if (section.id !== "on-now") return;
+          if (section.hasAttribute("data-auto-open")) {
+            // Opening is the server's doing (it fires as the box is inserted);
+            // only a close is the user's.
+            if (section.open) return;
+            section.removeAttribute("data-auto-open");
+          }
+          onNowOpen = section.open;
+        },
+        true,
+      );
+      document.body.addEventListener("htmx:afterSettle", function () {
+        var section = document.getElementById("on-now");
+        if (section && onNowOpen !== null && !section.hasAttribute("data-auto-open")) {
+          section.open = onNowOpen;
+        }
       });
     </script>
     <script>
@@ -343,26 +377,43 @@
 {{end}} {{define "countText"}}<span
   class="event-count-number text-3xl font-bold leading-none tabular-nums text-rp-rose"
   >{{.Count}}</span
-><span>event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}
+><span>event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}{{template "oobUpdates" .}}{{end}} {{define "oobUpdates"}}
+<!-- Sent with filter changes, discards and restores: the parts outside the list. -->
+<div id="on-now-box" hx-swap-oob="true" class="shrink-0" {{if not .OnNow}}hidden{{end}}>
+  {{template "onNow" .}}
+</div>
 <p id="event-count" hx-swap-oob="true" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
   {{template "countText" .}}
 </p>
-{{end}} {{define "results"}} {{if .Days}}{{template "days" .}}{{else}}
+{{end}} {{define "results"}} {{if .Days}}{{template "days" .}}{{else if .OnNow}}
+<p class="py-12 text-center text-base-content/60">
+  No dated events match. The running ones are in On now, above.
+</p>
+{{else}}
 <p class="py-12 text-center text-base-content/60">
   {{if .Q.ShowDiscarded}}Nothing discarded.{{else}}No events match these filters.{{end}}
 </p>
 {{end}} {{template "sentinel" .}}{{end}} {{define "moreResults"}}{{template "days" .}}{{template
-"sentinel" .}}{{end}} {{define "days"}}{{range .Days}}
-<section class="mb-4">
-  {{if not .Continued}}
-  <h2
-    class="results-surface sticky top-0 z-10 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
+"sentinel" .}}{{end}} {{define "onNow"}}{{with .OnNow}}
+<!-- Running exhibitions and the like, in their own box that takes one line
+     until opened. It opens by itself when there is nothing else to show. -->
+<details
+  id="on-now"
+  class="on-now on-now-surface overflow-hidden rounded-box border border-base-300"
+  {{if not $.Days}}open data-auto-open{{end}}
+>
+  <summary
+    class="flex cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose"
   >
-    {{.Label}}
-  </h2>
-  {{end}}
-  <div class="flex flex-col gap-3 px-4 pt-3">
-    {{range .Events}}
+    On now
+    <span class="on-now-count">{{len .}}</span>
+    <span class="on-now-chevron ml-auto" aria-hidden="true">▾</span>
+  </summary>
+  <div class="on-now-list flex flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4">
+    {{range .}}{{template "card" .}}{{end}}
+  </div>
+</details>
+{{end}}{{end}} {{define "card"}}
     <article class="event card card-side relative border border-base-300 bg-base-100 shadow-sm">
       <!-- Inset 1rem from the corner, the same as the card's padding, so it
            lines up with the Discard button in the opposite corner. -->
@@ -407,7 +458,7 @@
             >{{.}}</span
           >{{end}}
           <span class="text-xs text-base-content/50">{{.Event.Source}}</span>
-          {{if $.Q.ShowDiscarded}}<button
+          {{if .ShowDiscarded}}<button
             class="btn btn-xs btn-ghost ml-auto"
             type="button"
             hx-post="/events/{{.Event.ID}}/restore"
@@ -428,6 +479,18 @@
         </div>
       </div>
     </article>
+{{end}} {{define "days"}}{{range .Days}}
+<section class="mb-4">
+  {{if not .Continued}}
+  <h2
+    class="results-surface sticky top-0 z-10 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
+  >
+    {{.Label}}
+  </h2>
+  {{end}}
+  <div class="flex flex-col gap-3 px-4 pt-3">
+    {{range .Events}}
+    {{template "card" .}}
     {{end}}
   </div>
 </section>

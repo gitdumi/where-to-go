@@ -207,12 +207,14 @@
    applies. daisyUI sets scrollbar-color on :root and it is inherited, so it
    is reset to auto here for the browsers that use the ::-webkit-scrollbar rules. */
 @supports selector(::-webkit-scrollbar) {
-  .results-box {
+  .results-box,
+  .on-now-list {
     scrollbar-color: auto;
     scrollbar-width: auto;
   }
 }
-.results-box::-webkit-scrollbar {
+.results-box::-webkit-scrollbar,
+.on-now-list::-webkit-scrollbar {
   width: 2px;
   height: 2px;
 }
@@ -226,18 +228,79 @@
   margin-top: 2.25rem;
   margin-bottom: var(--radius-box);
 }
-.results-box::-webkit-scrollbar-thumb {
+/* The On now list has no sticky heading, so its track only stops short of
+   the rounded bottom corner. */
+.on-now-list::-webkit-scrollbar-track {
+  background: transparent;
+  margin-bottom: var(--radius-box);
+}
+.results-box::-webkit-scrollbar-thumb,
+.on-now-list::-webkit-scrollbar-thumb {
   border-radius: 0;
   background: color-mix(in oklab, var(--color-rp-rose) 70%, transparent);
 }
-.results-box::-webkit-scrollbar-thumb:hover {
+.results-box::-webkit-scrollbar-thumb:hover,
+.on-now-list::-webkit-scrollbar-thumb:hover {
   background: var(--color-rp-rose);
 }
 @supports not selector(::-webkit-scrollbar) {
-  .results-box {
+  .results-box,
+  .on-now-list {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--color-rp-rose) 70%, transparent) transparent;
   }
+}
+
+/* The On now box gets its own tint, rose like its label, so it reads apart
+   from the pine-tinted list below. Same bases as .results-surface. */
+.on-now-surface {
+  background: color-mix(in oklab, var(--color-rp-rose) 14%, var(--color-base-300));
+}
+@media (prefers-color-scheme: dark) {
+  .on-now-surface {
+    background: color-mix(
+      in oklab,
+      var(--color-rp-rose) 14%,
+      color-mix(in oklab, var(--color-base-200) 80%, black)
+    );
+  }
+}
+
+/* The open On now list scrolls inside its box, capped so the event list below
+   keeps room: 40% of the screen, 25% on short screens (a phone held
+   sideways), and the event list never shrinks below 6rem. */
+.on-now-list {
+  max-height: 40dvh;
+}
+@media (max-height: 520px) {
+  .on-now-list {
+    max-height: 25dvh;
+  }
+}
+.results-box {
+  min-height: 6rem;
+}
+
+/* The collapsible "On now" section: no browser triangle (there is a chevron
+   that turns when open), and a count chip in the rose of the day headings. */
+.on-now summary::-webkit-details-marker {
+  display: none;
+}
+.on-now-count {
+  min-width: 1.5rem;
+  padding: 0 0.5rem;
+  border-radius: 9999px;
+  text-align: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  background: color-mix(in oklab, var(--color-rp-rose) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-rp-rose) 40%, transparent);
+}
+.on-now-chevron {
+  transition: transform 0.15s ease;
+}
+.on-now[open] .on-now-chevron {
+  transform: rotate(180deg);
 }
 
 /* No bounce or pull-to-refresh past the top and bottom of the page. */
@@ -441,7 +504,7 @@ html {
     min-height: 0;
     overflow-y: auto;
   }
-  #filter-panel:not([data-collapsed]) ~ .results-box {
+  #filter-panel:not([data-collapsed]) ~ .results-column {
     display: none;
   }
 }
