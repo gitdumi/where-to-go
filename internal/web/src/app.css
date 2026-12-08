@@ -332,17 +332,69 @@ html {
   border-radius: 0;
 }
 
-/* A thin Rose Pine stripe across the top of the filter card. */
+/* A thin Rose Pine stripe across the top of the filter card. Its colours flow
+   slowly to the right. The gradient is two bar-widths wide and holds the
+   palette twice, so the bar always shows every colour; it ends on the colour
+   it starts with, so sliding it its full width (with background-size 200%,
+   -200% is that far) loops without a seam. Still for people who ask for
+   reduced motion. The title's words wear the same flowing gradient. */
 .brand-bar {
   height: 0.3rem;
+}
+.brand-bar,
+.title-flow {
   background: linear-gradient(
     90deg,
     var(--color-rp-iris),
     var(--color-rp-love),
     var(--color-rp-gold),
     var(--color-rp-foam),
-    var(--color-rp-pine)
+    var(--color-rp-pine),
+    var(--color-rp-iris),
+    var(--color-rp-love),
+    var(--color-rp-gold),
+    var(--color-rp-foam),
+    var(--color-rp-pine),
+    var(--color-rp-iris)
   );
+  background-size: 200% 100%;
+  animation: brand-flow 12s linear infinite;
+}
+@keyframes brand-flow {
+  from {
+    background-position: 0% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+.title-flow {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The title's question mark, in rose, bobs gently up and down. */
+.title-q {
+  display: inline-block;
+  color: var(--color-rp-rose);
+  animation: title-bob 2s ease-in-out infinite;
+}
+@keyframes title-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.12em);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-bar,
+  .title-flow,
+  .title-q {
+    animation: none;
+  }
 }
 
 /* Tom Select's default control is a light gradient; use the theme surface. */
