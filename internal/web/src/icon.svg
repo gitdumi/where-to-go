@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Rose Pine Moon background with a map pin in the brand-bar colours. Full
+       bleed and centred within the inner 80%, so iOS rounding and Android
+       maskable crops keep the whole pin. -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c4a7e7"/>
+      <stop offset="0.5" stop-color="#eb6f92"/>
+      <stop offset="1" stop-color="#f6c177"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#232136"/>
+  <g transform="translate(112 112) scale(12)">
+    <path fill="url(#g)" d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/>
+    <circle cx="12" cy="10" r="3" fill="#232136"/>
+  </g>
+</svg>

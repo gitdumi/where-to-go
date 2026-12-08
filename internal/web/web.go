@@ -8,6 +8,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -30,6 +31,12 @@ var templateFS embed.FS
 
 //go:embed static
 var staticFS embed.FS
+
+// Go doesn't know the web app manifest's extension, and on Linux it depends on
+// the system's mime.types, so register it for the home-screen install.
+func init() {
+	_ = mime.AddExtensionType(".webmanifest", "application/manifest+json")
+}
 
 // Server holds what the handlers need.
 type Server struct {

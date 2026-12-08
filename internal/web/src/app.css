@@ -549,6 +549,15 @@ body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+/* The viewport tag has viewport-fit=cover, so on notched phones (and in the
+   home-screen app) the page reaches under the status bar and the home
+   indicator. Keep the content inside the safe area; the insets are 0 in a
+   normal browser tab and on desktop. */
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
 #filter-panel .card-body {
   overscroll-behavior: contain;
 }
@@ -562,4 +571,38 @@ body {
 /* The Saved chip in the filter panel is a category-style chip in rose. */
 .saved-chip {
   --cat: var(--color-rp-rose);
+}
+
+/* Pull-to-refresh indicator on touch screens: a round badge centred above the
+   event list. The script moves it down and fades it in as the list is pulled,
+   and it turns rose once letting go would refresh. */
+.ptr {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-left: -1.125rem;
+  border-radius: 9999px;
+  background: var(--color-base-100);
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  opacity: 0;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+.ptr.ptr-ready,
+.ptr:has(.animate-spin) {
+  color: var(--color-rp-rose);
+}
+
+/* The event details sheet slides up from the bottom on phones. It is drawn in
+   the browser's top layer, outside the body's safe-area padding, so it needs
+   its own to keep its buttons clear of the home indicator. */
+#event-modal .modal-box {
+  padding-bottom: env(safe-area-inset-bottom);
 }
