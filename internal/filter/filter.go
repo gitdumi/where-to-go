@@ -100,8 +100,19 @@ func (q Query) Match(cfg *config.Config, e event.Event, now time.Time) bool {
 		return false
 	}
 	if q.When != "" {
+		// An event matches if it overlaps the window, so an exhibition running
+		// all month counts for "this weekend". Without an end, it is its start.
 		lo, hi := window(q.When, now)
-		if e.Start.Before(lo) || !e.Start.Before(hi) {
+		if !e.Start.Before(hi) {
+			return false
+		}
+		if e.End.After(e.Start) {
+			// The end is exclusive: a show over at Saturday 00:00 is not on
+			// at the weekend.
+			if !e.End.After(lo) {
+				return false
+			}
+		} else if e.Start.Before(lo) {
 			return false
 		}
 	}

@@ -130,6 +130,7 @@ type view struct {
 	Event      event.Event
 	When       string
 	Categories []string
+	Primary    string // category for the placeholder icon and colour (see config.PrimaryCategory)
 }
 
 type day struct {
@@ -161,19 +162,21 @@ var whenLabels = []option{
 
 func (s *Server) handlePage(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
-	events, venues, err := s.listing(r, q)
+	now := time.Now() // one reading, so sorting and headings agree
+	events, venues, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "page", err)
 		return
 	}
-	s.render(w, "page", s.pageData(q, events, venues, pageNum(r)))
+	s.render(w, "page", s.pageData(q, events, venues, pageNum(r), now))
 }
 
 // handleEvents returns the results fragment for htmx and updates the browser
 // URL to match the filters, so the view can be bookmarked.
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
-	events, venues, err := s.listing(r, q)
+	now := time.Now() // one reading, so sorting and headings agree
+	events, venues, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "events", err)
 		return
@@ -183,19 +186,20 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		push = "/?" + enc
 	}
 	w.Header().Set("HX-Push-Url", push)
-	s.render(w, "fragment", s.pageData(q, events, venues, pageNum(r)))
+	s.render(w, "fragment", s.pageData(q, events, venues, pageNum(r), now))
 }
 
 // handleMore returns the next page's cards for the infinite scroll. It does not
 // change the browser URL or the feed link.
 func (s *Server) handleMore(w http.ResponseWriter, r *http.Request) {
 	q := filter.Parse(r.URL.Query(), s.cfg)
-	events, venues, err := s.listing(r, q)
+	now := time.Now() // one reading, so sorting and headings agree
+	events, venues, err := s.listing(r, q, now)
 	if err != nil {
 		s.fail(w, "more", err)
 		return
 	}
-	s.render(w, "moreResults", s.pageData(q, events, venues, pageNum(r)))
+	s.render(w, "moreResults", s.pageData(q, events, venues, pageNum(r), now))
 }
 
 // pageNum reads the 1-based page number from the request, defaulting to 1.
@@ -222,7 +226,7 @@ func (s *Server) handleCategoryFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) writeFeed(w http.ResponseWriter, r *http.Request, q filter.Query, title string) {
-	events, err := s.matching(r, q)
+	events, err := s.matching(r, q, time.Now())
 	if err != nil {
 		s.fail(w, "feed", err)
 		return
@@ -241,7 +245,7 @@ func (s *Server) writeFeed(w http.ResponseWriter, r *http.Request, q filter.Quer
 
 // matching returns the upcoming, non-excluded events that pass q, soonest first.
 // Discarded events are left out unless q.ShowDiscarded asks for only those.
-func (s *Server) matching(r *http.Request, q filter.Query) ([]event.Event, error) {
+func (s *Server) matching(r *http.Request, q filter.Query, now time.Time) ([]event.Event, error) {
 	all, err := s.store.All(r.Context())
 	if err != nil {
 		return nil, err
@@ -250,7 +254,6 @@ func (s *Server) matching(r *http.Request, q filter.Query) ([]event.Event, error
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
 	var out []event.Event
 	for _, e := range s.cfg.Filters.Apply(feed.Upcoming(all, now, s.horizon)) {
 		if !s.cfg.SourceEnabled(e.Source) || discarded[e.ID] != q.ShowDiscarded {
@@ -285,8 +288,9 @@ func (s *Server) handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "eventDetail", view{
 		Event:      e,
-		When:       feed.FormatWhen(e.Start, e.End),
+		When:       feed.WhenText(e, time.Now()),
 		Categories: s.cfg.CategoriesOf(e),
+		Primary:    s.cfg.PrimaryCategory(e),
 	})
 }
 
@@ -325,11 +329,11 @@ func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bo
 	w.WriteHeader(http.StatusOK)
 }
 
-func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOption, n int) page {
+func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOption, n int, now time.Time) page {
 	start, end := pageBounds(len(events), n, s.cfg.PageSize)
 	prevLabel := ""
 	if start > 0 {
-		prevLabel = dayLabel(events[start-1].Start)
+		prevLabel = dayLabel(events[start-1], now)
 	}
 	next := q.Values()
 	next.Set("page", strconv.Itoa(n+1))
@@ -339,7 +343,7 @@ func (s *Server) pageData(q filter.Query, events []event.Event, venues []venueOp
 		Sources:    s.cfg.SourceNames(),
 		Venues:     venues,
 		Whens:      whenLabels,
-		Days:       groupByDay(events[start:end], s.cfg, prevLabel),
+		Days:       groupByDay(events[start:end], s.cfg, prevLabel, now),
 		Count:      len(events),
 		HasMore:    end < len(events),
 		NextURL:    "/events/more?" + next.Encode(),
@@ -372,10 +376,10 @@ type venueOption struct {
 // listing returns the events for the page and the venue dropdown. The dropdown
 // is built from events matching the other filters, so it only offers venues
 // that have results. The venue filter is applied after that.
-func (s *Server) listing(r *http.Request, q filter.Query) ([]event.Event, []venueOption, error) {
+func (s *Server) listing(r *http.Request, q filter.Query, now time.Time) ([]event.Event, []venueOption, error) {
 	base := q
 	base.Venue = ""
-	events, err := s.matching(r, base)
+	events, err := s.matching(r, base, now)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -431,25 +435,34 @@ func venueOptions(events []event.Event) []venueOption {
 	return out
 }
 
-// dayLabel is the Bucharest calendar day heading for t.
-func dayLabel(t time.Time) string {
-	return t.In(feed.Bucharest).Format("Mon 02 Jan 2006")
+// onNowLabel heads the running events (exhibitions and the like) at the top.
+const onNowLabel = "On now"
+
+// dayLabel is the heading an event is listed under: "On now" while it is
+// running, otherwise its Bucharest calendar day.
+func dayLabel(e event.Event, now time.Time) string {
+	if feed.Ongoing(e, now) {
+		return onNowLabel
+	}
+	return e.Start.In(feed.Bucharest).Format("Mon 02 Jan 2006")
 }
 
-// groupByDay buckets events by Bucharest calendar day. Input must be sorted by start.
-// prevLabel is the day of the last event on the previous page, if any.
-func groupByDay(events []event.Event, cfg *config.Config, prevLabel string) []day {
+// groupByDay buckets events under their headings (see dayLabel). Input must be
+// in feed.Upcoming order: running events first, then by start.
+// prevLabel is the heading of the last event on the previous page, if any.
+func groupByDay(events []event.Event, cfg *config.Config, prevLabel string, now time.Time) []day {
 	var days []day
 	for _, e := range events {
-		label := dayLabel(e.Start)
+		label := dayLabel(e, now)
 		if len(days) == 0 || days[len(days)-1].Label != label {
 			days = append(days, day{Label: label, Continued: len(days) == 0 && label == prevLabel})
 		}
 		d := &days[len(days)-1]
 		d.Events = append(d.Events, view{
 			Event:      e,
-			When:       feed.FormatWhen(e.Start, e.End),
+			When:       feed.WhenText(e, now),
 			Categories: cfg.CategoriesOf(e),
+			Primary:    cfg.PrimaryCategory(e),
 		})
 	}
 	return days

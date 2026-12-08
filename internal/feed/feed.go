@@ -27,8 +27,10 @@ func mustLoad(name string) *time.Location {
 	return loc
 }
 
-// Upcoming returns the events that start between now and now+horizon,
-// sorted by start time. Events without a start time are dropped.
+// Upcoming returns the events to show: those starting between now and now+horizon,
+// plus those already running (see Ongoing), such as an exhibition that opened
+// last month and closes in March. Running events come first, closing soonest
+// first; the rest follow by start time.
 func Upcoming(events []event.Event, now time.Time, horizon time.Duration) []event.Event {
 	var out []event.Event
 	end := now.Add(horizon)
@@ -36,13 +38,41 @@ func Upcoming(events []event.Event, now time.Time, horizon time.Duration) []even
 		if e.Start.IsZero() {
 			continue
 		}
-		if e.Start.Before(now) || e.Start.After(end) {
-			continue
+		if Ongoing(e, now) || (!e.Start.Before(now) && !e.Start.After(end)) {
+			out = append(out, e)
 		}
-		out = append(out, e)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Start.Before(out[j].Start) })
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := Ongoing(out[i], now), Ongoing(out[j], now)
+		switch {
+		case a && b:
+			return out[i].End.Before(out[j].End)
+		case a != b:
+			return a
+		default:
+			return out[i].Start.Before(out[j].Start)
+		}
+	})
 	return out
+}
+
+// Ongoing reports whether e has started but not yet ended at now. Events
+// without an end time are never ongoing: once started, they are over.
+func Ongoing(e event.Event, now time.Time) bool {
+	return !e.End.IsZero() && e.Start.Before(now) && !e.End.Before(now)
+}
+
+// WhenText is the date line shown for an event: "Until Sun 14 Mar 2027" while
+// it is running, otherwise its start (and end) as FormatWhen gives them.
+func WhenText(e event.Event, now time.Time) string {
+	if !Ongoing(e, now) {
+		return FormatWhen(e.Start, e.End)
+	}
+	end := e.End.In(Bucharest)
+	if isMidnight(e.Start.In(Bucharest)) {
+		return "Until " + end.Format("Mon 02 Jan 2006")
+	}
+	return "Until " + end.Format("Mon 02 Jan 2006, 15:04")
 }
 
 // RSS renders events as an RSS 2.0 document. Items are ordered by FirstSeen,

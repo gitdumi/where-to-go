@@ -82,6 +82,8 @@ func main() {
 			a.sources = append(a.sources, sites.NewIabilet(s.Name, s.URL, a.log))
 		case config.SourceMystage:
 			a.sources = append(a.sources, source.NewMystage(s.Name, s.URL))
+		case config.SourceArtRabbit:
+			a.sources = append(a.sources, source.NewArtRabbit(s.Name, s.URL))
 		default:
 			a.sources = append(a.sources, source.NewJSONLDPage(s.Name, s.URL))
 		}
@@ -169,7 +171,15 @@ func (a *app) scrape(ctx context.Context) (int, error) {
 		added = append(added, newOnes...)
 	}
 
-	fresh := feed.Upcoming(added, time.Now(), a.horizon())
+	// Notify about new events still to come, not ones already running (such
+	// as exhibitions seen for the first time after they opened).
+	now := time.Now()
+	var fresh []event.Event
+	for _, e := range feed.Upcoming(added, now, a.horizon()) {
+		if !e.Start.Before(now) {
+			fresh = append(fresh, e)
+		}
+	}
 	if a.notifier != nil && len(fresh) > 0 {
 		if err := a.notifier.NotifyNew(ctx, fresh); err != nil {
 			a.log.Warn("notify failed", "err", err)

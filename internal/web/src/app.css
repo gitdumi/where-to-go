@@ -147,6 +147,16 @@
 .cat-5 {
   --cat: var(--color-rp-pine);
 }
+/* Stands in for a missing event image: a soft block in the category colour
+   with the category's icon. :where keeps the default pine weaker than the
+   .cat-N classes, so the category colour wins when there is one. */
+:where(.cat-placeholder) {
+  --cat: var(--color-rp-pine);
+}
+.cat-placeholder {
+  background: color-mix(in oklab, var(--cat) 18%, var(--color-base-100));
+  color: color-mix(in oklab, var(--cat) 75%, var(--color-base-content));
+}
 .cat-tag {
   background: color-mix(in oklab, var(--cat) 16%, transparent);
   color: color-mix(in oklab, var(--cat) 65%, var(--color-base-content));

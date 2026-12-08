@@ -7,6 +7,7 @@ Scrapes event listings in Bucharest and serves them as an RSS feed and a browsab
 - **Multiple sources:** Meetup, AllEvents, and Eventbrite, read from their schema.org JSON-LD event data.
 - **WordPress Events Calendar sources** (`type: tribe`): reads the public REST API of sites running The Events Calendar plugin, e.g. Quantic.
 - **mySTAGE feed** (`type: mystage`): reads mySTAGE's public RSS product feed, which lists mostly theatre. Only Bucharest performances are kept. The feed gives dates without a year, so the year is inferred from the date and weekday.
+- **Art Rabbit listing** (`type: artrabbit`): reads the Bucharest exhibitions listed on Art Rabbit, one page per scrape. Exhibitions run for weeks, so they are kept until they close and appear under an "On now" heading at the top of the page, closing soonest first.
 - **HTML-scraped sources** (`type: eventbook`, `type: iabilet`): read event links from listing pages, then each event page's schema.org markup. Only Bucharest events are kept. The code lives in `internal/sites`, separate from the RSS and tribe code. Requests go one per second, and detail pages are cached for 24 hours.
 - **Scheduled scraping:** runs at startup and then every `interval`. Each source is saved as soon as it finishes.
 - **Deduplication:** each event has a stable ID, so it is stored once and `first_seen` is kept across runs.
@@ -71,6 +72,7 @@ make test                                                  # unit tests
 LIVE=1 go test ./internal/source -run TestLiveSources -v   # hits real sites
 LIVE=1 go test ./internal/sites -run TestLiveDiscovery -v  # checks Eventbook and iaBilet listings
 LIVE=1 go test ./internal/source -run TestLiveMystage -v    # reads the mySTAGE feed
+LIVE=1 go test ./internal/source -run TestLiveArtRabbit -v  # reads the Art Rabbit listing
 ```
 
 ## Layout

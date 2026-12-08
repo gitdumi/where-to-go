@@ -92,7 +92,7 @@ func toEvent(obj map[string]any, sourceName string, base *url.URL) (event.Event,
 		return event.Event{}, false
 	}
 	start, _ := parseTime(str(obj["startDate"]))
-	end, _ := parseTime(str(obj["endDate"]))
+	end, _ := parseEnd(str(obj["endDate"]))
 
 	return event.Event{
 		ID:          event.NewID(sourceName, link),
@@ -194,6 +194,16 @@ func parseTime(s string) (time.Time, bool) {
 		}
 	}
 	return time.Time{}, false
+}
+
+// parseEnd is parseTime for an end date: a date without a time means the end
+// of that day, so a show is still on during its last day.
+func parseEnd(s string) (time.Time, bool) {
+	t, ok := parseTime(s)
+	if ok && len(strings.TrimSpace(s)) == len("2006-01-02") {
+		t = t.Add(24*time.Hour - time.Second)
+	}
+	return t, ok
 }
 
 // plain turns an HTML description into text, keeping its paragraphs.

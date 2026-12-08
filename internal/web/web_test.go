@@ -242,12 +242,27 @@ func TestGroupByDayContinuesAcrossPages(t *testing.T) {
 	cfg := &config.Config{}
 	day := time.Date(2026, 12, 9, 20, 0, 0, 0, feed.Bucharest)
 	evs := []event.Event{{Title: "a", Start: day}, {Title: "b", Start: day.Add(time.Hour)}}
-	days := groupByDay(evs, cfg, dayLabel(day))
+	before := day.Add(-24 * time.Hour)
+	days := groupByDay(evs, cfg, dayLabel(evs[0], before), before)
 	if len(days) != 1 || !days[0].Continued {
 		t.Errorf("first group should be continued from the previous page: %+v", days)
 	}
-	if days = groupByDay(evs, cfg, ""); days[0].Continued {
+	if days = groupByDay(evs, cfg, "", before); days[0].Continued {
 		t.Error("first page should show its heading")
+	}
+}
+
+func TestRunningEventsGoUnderOnNow(t *testing.T) {
+	cfg := &config.Config{}
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, feed.Bucharest)
+	exhibition := event.Event{Title: "BAD", Start: now.AddDate(0, -1, 0), End: now.AddDate(0, 3, 0)}
+	concert := event.Event{Title: "Jazz", Start: now.Add(8 * time.Hour)}
+	days := groupByDay([]event.Event{exhibition, concert}, cfg, "", now)
+	if len(days) != 2 || days[0].Label != onNowLabel || days[1].Label != "Wed 09 Dec 2026" {
+		t.Fatalf("headings = %+v, want On now then the concert's day", days)
+	}
+	if got := days[0].Events[0].When; !strings.HasPrefix(got, "Until ") {
+		t.Errorf("running event shows %q, want Until ...", got)
 	}
 }
 
@@ -295,5 +310,16 @@ func TestEventDetail(t *testing.T) {
 	}
 	if rec := do(t, h, "/events/not-an-id"); rec.Code != http.StatusBadRequest {
 		t.Errorf("malformed id: status %d, want 400", rec.Code)
+	}
+}
+
+func TestPlaceholderForEventsWithoutImage(t *testing.T) {
+	// The seeded events have no image: "Jazz night" is music, "Photo show" is art.
+	body := do(t, testHandler(t), "/events").Body.String()
+	if strings.Count(body, `class="cat-placeholder`) != 2 {
+		t.Fatalf("want a placeholder on both image-less cards:\n%s", body)
+	}
+	if !strings.Contains(body, `<path d="M9 18V5l12-2v13" />`) {
+		t.Error("the music card should show the music icon")
 	}
 }

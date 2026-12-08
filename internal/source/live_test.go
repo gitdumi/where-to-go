@@ -77,3 +77,23 @@ func TestLiveMystage(t *testing.T) {
 		t.Logf("  %s | %s | %s | %s", e.Start.Format("2006-01-02 15:04"), e.Title, e.Venue, e.URL)
 	}
 }
+
+// TestLiveArtRabbit checks the real Art Rabbit Bucharest listing.
+func TestLiveArtRabbit(t *testing.T) {
+	if os.Getenv("LIVE") != "1" {
+		t.Skip("set LIVE=1 to run against live sites")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	evs, err := NewArtRabbit("artrabbit", "https://www.artrabbit.com/all-listings/romania/bucharest").Fetch(ctx)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	t.Logf("artrabbit: %d Bucharest listings", len(evs))
+	if len(evs) == 0 {
+		t.Fatal("no listings parsed")
+	}
+	for _, e := range evs {
+		t.Logf("  %s – %s | %s | %s", e.Start.Format("2006-01-02"), e.End.Format("2006-01-02"), e.Title, e.Venue)
+	}
+}

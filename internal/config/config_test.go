@@ -208,3 +208,30 @@ sources:
 		t.Error("SourceEnabled wrong for enabled/disabled sources")
 	}
 }
+
+func TestPrimaryCategory(t *testing.T) {
+	cfg, err := Load(writeConfig(t, minimal+`
+categories:
+  art: [design, art]
+  theatre: [teatrul, theatre]
+  film: [film]
+`))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	cases := []struct {
+		name string
+		e    event.Event
+		want string
+	}{
+		{"source label wins", event.Event{Title: "Naza", Tags: []string{"film"}, Description: "art design"}, "film"},
+		{"venue beats description", event.Event{Title: "Orgiile Otiliei", Venue: "Teatrul Infinit", Description: "costume design"}, "theatre"},
+		{"alphabetical when only the description matches", event.Event{Title: "X", Description: "film and design"}, "art"},
+		{"none", event.Event{Title: "Board games"}, ""},
+	}
+	for _, c := range cases {
+		if got := cfg.PrimaryCategory(c.e); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

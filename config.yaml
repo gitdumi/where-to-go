@@ -33,6 +33,11 @@ sources:
     url: https://www.mystage.ro/feeds/google-products.xml
     type: mystage
     enabled: true
+  # Art Rabbit's Bucharest listing: exhibitions at museums and galleries. One request per scrape.
+  - name: artrabbit
+    url: https://www.artrabbit.com/all-listings/romania/bucharest
+    type: artrabbit
+    enabled: true
   # Scraped from HTML. Slower: about one request per second, cached for 24 hours.
   - name: eventbook
     url: https://eventbook.ro
@@ -71,7 +76,7 @@ categories:
       jam session,
       jam-session,
     ]
-  art: [expoziție, expo, galerie, gallery, art, arta, artă, vernisaj, design, pictură, sculptură, muzeu, museum]
+  art: [expoziție, expo, galerie, gallery, art, arta, artă, vernisaj, design, pictură, sculptură, muzeu, museum, exhibition]
   film: [film, cinema, cinemateca, documentar, documentary]
   photo: [photo, fotografie, fotograf, vernisaj, expo, expoziție]
   community: [meetup, networking, toastmasters, language, exchange, book club, running club]

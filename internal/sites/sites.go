@@ -221,6 +221,9 @@ func (s *site) fetchDetail(ctx context.Context, u string) (event.Event, string, 
 
 	start, _ := parseEventTime(str(obj["startDate"]))
 	end, _ := parseEventTime(str(obj["endDate"]))
+	if len(str(obj["endDate"])) == len("2006-01-02") && !end.IsZero() {
+		end = end.Add(24*time.Hour - time.Second) // a date-only end lasts through that day
+	}
 
 	var tags []string
 	if s.tags != nil {

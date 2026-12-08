@@ -76,6 +76,40 @@ func TestUpcomingFiltersByWindowAndSorts(t *testing.T) {
 	}
 }
 
+func TestUpcomingKeepsRunningEventsFirst(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	evs := []event.Event{
+		{ID: "soon", Start: now.Add(2 * time.Hour)},
+		{ID: "closes-march", Start: now.AddDate(0, -2, 0), End: now.AddDate(0, 3, 0)},
+		{ID: "closes-friday", Start: now.AddDate(0, -1, 0), End: now.AddDate(0, 0, 2)},
+		{ID: "closed", Start: now.AddDate(0, -2, 0), End: now.AddDate(0, 0, -1)},
+		{ID: "started-no-end", Start: now.Add(-time.Hour)},
+	}
+	got := Upcoming(evs, now, 60*24*time.Hour)
+	var ids []string
+	for _, e := range got {
+		ids = append(ids, e.ID)
+	}
+	if want := "closes-friday closes-march soon"; strings.Join(ids, " ") != want {
+		t.Errorf("Upcoming = %v, want %s", ids, want)
+	}
+}
+
+func TestWhenText(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, Bucharest)
+	running := event.Event{
+		Start: time.Date(2026, 10, 24, 0, 0, 0, 0, Bucharest),
+		End:   time.Date(2027, 3, 14, 23, 59, 59, 0, Bucharest),
+	}
+	if got := WhenText(running, now); got != "Until Sun 14 Mar 2027" {
+		t.Errorf("running: %q", got)
+	}
+	later := event.Event{Start: time.Date(2026, 12, 20, 19, 0, 0, 0, Bucharest)}
+	if got := WhenText(later, now); got != "Sun 20 Dec 2026, 19:00" {
+		t.Errorf("upcoming: %q", got)
+	}
+}
+
 func TestFormatWhen(t *testing.T) {
 	bucharestDay := func(h, m int) time.Time {
 		return time.Date(2026, 12, 20, h, m, 0, 0, Bucharest)

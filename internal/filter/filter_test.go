@@ -109,6 +109,11 @@ func TestWhenWindows(t *testing.T) {
 	at := func(day, hour int) event.Event {
 		return event.Event{Title: "jazz", Start: time.Date(2026, 12, day, hour, 0, 0, 0, feed.Bucharest)}
 	}
+	exhibition := func(from, to int) event.Event {
+		return event.Event{Title: "expo",
+			Start: time.Date(2026, 12, from, 0, 0, 0, 0, feed.Bucharest),
+			End:   time.Date(2026, 12, to, 23, 59, 59, 0, feed.Bucharest)}
+	}
 	cases := []struct {
 		when  string
 		event event.Event
@@ -126,6 +131,17 @@ func TestWhenWindows(t *testing.T) {
 		{"30days", at(12, 20), true},
 		{"30days", at(31, 20), true},  // still within 30 days of Saturday morning
 		{"30days", at(11, 20), false}, // before now
+		// An exhibition running from the 1st to the 31st overlaps every window.
+		{"today", exhibition(1, 31), true},
+		{"weekend", exhibition(1, 31), true},
+		// One that closed on Friday overlaps none of them.
+		{"weekend", exhibition(1, 11), false},
+		// One that opens on Sunday counts for the weekend but not for today.
+		{"weekend", exhibition(13, 31), true},
+		{"today", exhibition(13, 31), false},
+		// Ends exactly when the weekend starts: not on at the weekend.
+		{"weekend", event.Event{Title: "late", Start: time.Date(2026, 12, 11, 20, 0, 0, 0, feed.Bucharest),
+			End: time.Date(2026, 12, 12, 0, 0, 0, 0, feed.Bucharest)}, false},
 	}
 	for _, c := range cases {
 		q := Query{When: c.when}

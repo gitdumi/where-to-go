@@ -45,7 +45,8 @@ type Source struct {
 	Enabled bool   `yaml:"enabled"`
 	// Type is how the events are read: "jsonld" (default) for schema.org event
 	// markup on a page, "tribe" for a WordPress site running The Events Calendar,
-	// "eventbook" or "iabilet" for those sites' pages, or "mystage" for mySTAGE's feed.
+	// "eventbook" or "iabilet" for those sites' pages, "mystage" for mySTAGE's
+	// feed, or "artrabbit" for an Art Rabbit listing page.
 	Type string `yaml:"type"`
 }
 
@@ -56,6 +57,7 @@ const (
 	SourceEventbook = "eventbook"
 	SourceIabilet   = "iabilet"
 	SourceMystage   = "mystage"
+	SourceArtRabbit = "artrabbit"
 )
 
 // Filters decide which events are kept. Matching is case-insensitive and
@@ -146,7 +148,7 @@ func (c *Config) validate() error {
 			return fmt.Errorf("source %q: invalid url %q", s.Name, s.URL)
 		}
 		switch s.Type {
-		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet, SourceMystage:
+		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet, SourceMystage, SourceArtRabbit:
 		default:
 			return fmt.Errorf("source %q: unknown type %q", s.Name, s.Type)
 		}
@@ -220,6 +222,28 @@ func (c *Config) CategoriesOf(e event.Event) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// PrimaryCategory picks the one category that best describes the event, for
+// its icon and colour when it has no image: first one matched by the source's
+// own labels (e.g. Eventbook's "film" section), then one matched by the title
+// or venue, and only then the first in alphabetical order. So a play whose
+// description mentions "design" shows as theatre, not art. "" if none match.
+func (c *Config) PrimaryCategory(e event.Event) string {
+	cats := c.CategoriesOf(e)
+	if len(cats) == 0 {
+		return ""
+	}
+	for _, text := range []string{strings.Join(e.Tags, " "), e.Title + " " + e.Venue} {
+		for _, name := range cats {
+			for _, re := range c.categoryRes[name] {
+				if re.MatchString(text) {
+					return name
+				}
+			}
+		}
+	}
+	return cats[0]
 }
 
 // InCategory reports whether the event matches the named category.
