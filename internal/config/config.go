@@ -46,8 +46,9 @@ type Source struct {
 	// Type is how the events are read: "jsonld" (default) for schema.org event
 	// markup on a page, "tribe" for a WordPress site running The Events Calendar,
 	// "eventbook" or "iabilet" for those sites' pages, "mystage" for mySTAGE's
-	// feed, "artrabbit" for an Art Rabbit listing page, or "artlogic" for the
-	// exhibitions page of a gallery site built on Artlogic.
+	// feed, "artrabbit" for an Art Rabbit listing page, "artlogic" for the
+	// exhibitions page of a gallery site built on Artlogic, or "zilesinopti"
+	// for Zile și Nopți's exhibition program.
 	Type string `yaml:"type"`
 }
 
@@ -60,6 +61,7 @@ const (
 	SourceMystage   = "mystage"
 	SourceArtRabbit = "artrabbit"
 	SourceArtlogic  = "artlogic"
+	SourceZSN       = "zilesinopti"
 )
 
 // Filters decide which events are kept. Matching is case-insensitive and
@@ -150,7 +152,7 @@ func (c *Config) validate() error {
 			return fmt.Errorf("source %q: invalid url %q", s.Name, s.URL)
 		}
 		switch s.Type {
-		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet, SourceMystage, SourceArtRabbit, SourceArtlogic:
+		case "", SourceJSONLD, SourceTribe, SourceEventbook, SourceIabilet, SourceMystage, SourceArtRabbit, SourceArtlogic, SourceZSN:
 		default:
 			return fmt.Errorf("source %q: unknown type %q", s.Name, s.Type)
 		}

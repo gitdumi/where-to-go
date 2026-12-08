@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"where-to-go/internal/dayrange"
 	"where-to-go/internal/event"
 	"where-to-go/internal/fold"
 )
@@ -67,9 +67,6 @@ var (
 	arItemRe  = regexp.MustCompile(`(?s)<article\b[^>]*class="m_listing-item\b[^"]*"[^>]*>(.*?)</article>`)
 	arLinkRe  = regexp.MustCompile(`<a\b[^>]*class="m_listing-link"[^>]*href="([^"]+)"`)
 	arParaRe  = regexp.MustCompile(`(?s)<p\b[^>]*class="([^"]*)"[^>]*>(.*?)</p>`)
-	arDashRe  = regexp.MustCompile(`\s*[–—-]\s*`)
-	arTimeRe  = regexp.MustCompile(`,?\s*\d{1,2}[:.]\d{2}\b`) // ", 18:00" after a date
-	arMonths  = map[string]time.Month{"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
 	arTagStrp = regexp.MustCompile(`<[^>]*>`)
 )
 
@@ -109,7 +106,7 @@ func parseArtRabbit(page []byte, sourceName, pageURL string) ([]event.Event, err
 		if l := arLinkRe.FindStringSubmatch(item); l != nil {
 			link = resolve(base, html.UnescapeString(l[1]))
 		}
-		start, end, ok := parseDayRange(dates)
+		start, end, ok := dayrange.Parse(dates)
 		if title == "" || link == "" || !ok {
 			continue
 		}
@@ -150,69 +147,4 @@ func arText(s string) string {
 func inBucharest(city string) bool {
 	c := fold.String(city)
 	return strings.Contains(c, "bucharest") || strings.Contains(c, "bucuresti")
-}
-
-// parseDayRange reads a day range as galleries write it: "24 Oct 2026 – 14
-// Mar 2027", "13 November - 13 December 2026", and the shorter
-// "24 Oct – 14 Mar 2027", "24 – 30 Oct 2026" and "05 Dec 2026" forms, with or
-// without spaces around the dash, ignoring any time of day. The
-// start is midnight on the first day and the end is the last second of the
-// last day, in Bucharest time, so an exhibition stays on through its closing day.
-func parseDayRange(s string) (start, end time.Time, ok bool) {
-	s = arTimeRe.ReplaceAllString(s, "") // the listing is by day; a time, if any, is dropped
-	parts := arDashRe.Split(strings.TrimSpace(s), 2)
-	last, ok := arDay(parts[len(parts)-1], 0, 0)
-	if !ok {
-		return time.Time{}, time.Time{}, false
-	}
-	first := last
-	if len(parts) == 2 {
-		// Missing month and year on the first date come from the last one.
-		first, ok = arDay(parts[0], last.Month(), last.Year())
-		if !ok {
-			return time.Time{}, time.Time{}, false
-		}
-		if first.After(last) { // "20 Dec – 10 Jan 2027": the first date is in the year before
-			first = first.AddDate(-1, 0, 0)
-		}
-	}
-	return first, time.Date(last.Year(), last.Month(), last.Day(), 23, 59, 59, 0, bucharest), true
-}
-
-// arDay parses "24 Oct 2026", "24 Oct" or "24", taking a missing month or year
-// from the defaults. It returns midnight of that day in Bucharest.
-func arDay(s string, month time.Month, year int) (time.Time, bool) {
-	f := strings.Fields(s)
-	if len(f) == 0 || len(f) > 3 {
-		return time.Time{}, false
-	}
-	day, err := strconv.Atoi(f[0])
-	if err != nil || day < 1 || day > 31 {
-		return time.Time{}, false
-	}
-	if len(f) >= 2 {
-		// Slice the lowercased word by its own length: lowercasing can change
-		// the byte length (the Kelvin sign K becomes a one-byte k).
-		lw := []rune(strings.ToLower(f[1]))
-		m, ok := arMonths[string(lw[:min(3, len(lw))])]
-		if !ok {
-			return time.Time{}, false
-		}
-		month = m
-	}
-	if len(f) == 3 {
-		y, err := strconv.Atoi(f[2])
-		if err != nil {
-			return time.Time{}, false
-		}
-		year = y
-	}
-	if month == 0 || year == 0 {
-		return time.Time{}, false
-	}
-	t := time.Date(year, month, day, 0, 0, 0, 0, bucharest)
-	if t.Day() != day { // 31 Nov and the like
-		return time.Time{}, false
-	}
-	return t, true
 }

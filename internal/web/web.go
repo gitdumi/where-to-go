@@ -3,6 +3,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"html/template"
 	"io/fs"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"where-to-go/internal/config"
+	"where-to-go/internal/dedupe"
 	"where-to-go/internal/event"
 	"where-to-go/internal/feed"
 	"where-to-go/internal/filter"
@@ -246,27 +248,76 @@ func (s *Server) writeFeed(w http.ResponseWriter, r *http.Request, q filter.Quer
 	w.Write([]byte(body))
 }
 
-// matching returns the upcoming, non-excluded events that pass q, soonest first.
-// Discarded events are left out unless q.ShowDiscarded asks for only those.
-func (s *Server) matching(r *http.Request, q filter.Query, now time.Time) ([]event.Event, error) {
-	all, err := s.store.All(r.Context())
+// groups returns the upcoming, non-excluded events from enabled sources,
+// grouped so that the same event listed by several sources is one group (see
+// dedupe), and the IDs of discarded events.
+func (s *Server) groups(ctx context.Context, now time.Time) ([][]event.Event, map[string]bool, error) {
+	all, err := s.store.All(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	discarded, err := s.store.DiscardedIDs(r.Context())
+	discarded, err := s.store.DiscardedIDs(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []event.Event
+	var candidates []event.Event
 	for _, e := range s.cfg.Filters.Apply(feed.Upcoming(all, now, s.horizon)) {
-		if !s.cfg.SourceEnabled(e.Source) || discarded[e.ID] != q.ShowDiscarded {
+		if s.cfg.SourceEnabled(e.Source) {
+			candidates = append(candidates, e)
+		}
+	}
+	return dedupe.Groups(candidates), discarded, nil
+}
+
+// collect returns the events to show for q, one per group, in display order.
+// all ignores q.Venue (it feeds the venue dropdown); matched applies it.
+//
+// A group is shown if any of its copies passes the filters, and the copy
+// shown is the best of those that pass, so a filtered view never shows a copy
+// that doesn't match. A group counts as discarded if any copy is discarded;
+// discarded groups are left out unless q.ShowDiscarded asks for only those.
+func (s *Server) collect(r *http.Request, q filter.Query, now time.Time) (all, matched []event.Event, err error) {
+	groups, discarded, err := s.groups(r.Context(), now)
+	if err != nil {
+		return nil, nil, err
+	}
+	anyVenue := q
+	anyVenue.Venue = ""
+	for _, group := range groups {
+		gone := false
+		for _, e := range group {
+			gone = gone || discarded[e.ID]
+		}
+		if gone != q.ShowDiscarded {
 			continue
 		}
-		if q.Match(s.cfg, e, now) {
-			out = append(out, e)
+		var passAny, passAll []event.Event
+		for _, e := range group {
+			if anyVenue.Match(s.cfg, e, now) {
+				passAny = append(passAny, e)
+			}
+			if q.Match(s.cfg, e, now) {
+				passAll = append(passAll, e)
+			}
+		}
+		if len(passAny) > 0 {
+			all = append(all, dedupe.Best(passAny))
+		}
+		if len(passAll) > 0 {
+			matched = append(matched, dedupe.Best(passAll))
 		}
 	}
-	return out, nil
+	// The copies shown may differ in dates from the ones the groups were
+	// ordered by, so sort again.
+	feed.SortForDisplay(all, now)
+	feed.SortForDisplay(matched, now)
+	return all, matched, nil
+}
+
+// matching returns the events that pass q, one per group, in display order.
+func (s *Server) matching(r *http.Request, q filter.Query, now time.Time) ([]event.Event, error) {
+	_, matched, err := s.collect(r, q, now)
+	return matched, err
 }
 
 // eventID matches the hex SHA-256 IDs that event.NewID produces.
@@ -314,15 +365,34 @@ func (s *Server) setDiscarded(w http.ResponseWriter, r *http.Request, discard bo
 		http.Error(w, "bad event id", http.StatusBadRequest)
 		return
 	}
-	var err error
-	if discard {
-		err = s.store.Discard(r.Context(), id)
-	} else {
-		err = s.store.Restore(r.Context(), id)
-	}
+	// Discard and restore act on every copy of a merged event, so a group is
+	// never left half discarded.
+	ids := []string{id}
+	groups, _, err := s.groups(r.Context(), time.Now())
 	if err != nil {
 		s.fail(w, "discard", err)
 		return
+	}
+	for _, g := range groups {
+		if !containsID(g, id) {
+			continue
+		}
+		ids = ids[:0]
+		for _, e := range g {
+			ids = append(ids, e.ID)
+		}
+		break
+	}
+	for _, id := range ids {
+		if discard {
+			err = s.store.Discard(r.Context(), id)
+		} else {
+			err = s.store.Restore(r.Context(), id)
+		}
+		if err != nil {
+			s.fail(w, "discard", err)
+			return
+		}
 	}
 
 	// The card is removed by swapping it with this response's main content,
@@ -401,6 +471,15 @@ func pinnedNow(r *http.Request) time.Time {
 	return t
 }
 
+func containsID(events []event.Event, id string) bool {
+	for _, e := range events {
+		if e.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
 // splitOngoing separates running events from the rest, keeping their order.
 func splitOngoing(events []event.Event, now time.Time) (ongoing, dated []event.Event) {
 	for _, e := range events {
@@ -450,16 +529,14 @@ type venueOption struct {
 // is built from events matching the other filters, so it only offers venues
 // that have results. The venue filter is applied after that.
 func (s *Server) listing(r *http.Request, q filter.Query, now time.Time) ([]event.Event, []venueOption, error) {
-	base := q
-	base.Venue = ""
-	events, err := s.matching(r, base, now)
+	all, matched, err := s.collect(r, q, now)
 	if err != nil {
 		return nil, nil, err
 	}
-	venues := venueOptions(events)
+	venues := venueOptions(all)
 
 	if q.Venue == "" {
-		return events, venues, nil
+		return matched, venues, nil
 	}
 	// Keep a selected venue in the dropdown even if no current event has it,
 	// so the user can see which filter is active.
@@ -474,13 +551,9 @@ func (s *Server) listing(r *http.Request, q filter.Query, now time.Time) ([]even
 		venues = append(venues, venueOption{Name: q.Venue})
 	}
 
-	var kept []event.Event
-	for _, e := range events {
-		if strings.EqualFold(strings.TrimSpace(e.Venue), q.Venue) {
-			kept = append(kept, e)
-		}
-	}
-	return kept, venues, nil
+	// matched already applies the venue, per copy: a merged event is found
+	// by either copy's venue name.
+	return matched, venues, nil
 }
 
 // venueOptions counts events per venue, case-insensitively, sorted by name.

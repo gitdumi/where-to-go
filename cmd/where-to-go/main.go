@@ -80,6 +80,8 @@ func main() {
 			a.sources = append(a.sources, sites.NewEventbook(s.Name, s.URL, a.log))
 		case config.SourceIabilet:
 			a.sources = append(a.sources, sites.NewIabilet(s.Name, s.URL, a.log))
+		case config.SourceZSN:
+			a.sources = append(a.sources, sites.NewZileSiNopti(s.Name, s.URL, a.log))
 		case config.SourceMystage:
 			a.sources = append(a.sources, source.NewMystage(s.Name, s.URL))
 		case config.SourceArtRabbit:

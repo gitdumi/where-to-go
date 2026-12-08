@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"where-to-go/internal/dayrange"
 	"where-to-go/internal/event"
 )
 
@@ -95,7 +96,7 @@ func parseArtlogic(page []byte, sourceName, pageURL string) ([]event.Event, erro
 		if d := alDateRe.FindSubmatch(item); d != nil {
 			dates = arText(string(d[1]))
 		}
-		start, end, ok := parseDayRange(dates)
+		start, end, ok := dayrange.Parse(dates)
 		if title == "" || link == "" || !ok {
 			continue
 		}

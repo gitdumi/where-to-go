@@ -42,18 +42,24 @@ func Upcoming(events []event.Event, now time.Time, horizon time.Duration) []even
 			out = append(out, e)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := Ongoing(out[i], now), Ongoing(out[j], now)
+	SortForDisplay(out, now)
+	return out
+}
+
+// SortForDisplay puts events in the order they are shown: running events
+// first, closing soonest first, then the rest by start time.
+func SortForDisplay(events []event.Event, now time.Time) {
+	sort.SliceStable(events, func(i, j int) bool {
+		a, b := Ongoing(events[i], now), Ongoing(events[j], now)
 		switch {
 		case a && b:
-			return out[i].End.Before(out[j].End)
+			return events[i].End.Before(events[j].End)
 		case a != b:
 			return a
 		default:
-			return out[i].Start.Before(out[j].Start)
+			return events[i].Start.Before(events[j].Start)
 		}
 	})
-	return out
 }
 
 // Ongoing reports whether e has started but not yet ended at now. Events

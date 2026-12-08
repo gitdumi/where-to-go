@@ -66,42 +66,6 @@ func TestParseArtRabbit(t *testing.T) {
 	}
 }
 
-func TestParseDayRange(t *testing.T) {
-	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 0, 0, 0, 0, bucharest) }
-	cases := []struct {
-		in          string
-		start, last time.Time // last is the closing day
-		ok          bool
-	}{
-		{"24 Oct 2026 – 14 Mar 2027", day(2026, 10, 24), day(2027, 3, 14), true},
-		{"24 Oct – 14 Mar 2027", day(2026, 10, 24), day(2027, 3, 14), true}, // first year inferred
-		{"24 – 30 Oct 2026", day(2026, 10, 24), day(2026, 10, 30), true},
-		{"05 Dec 2026", day(2026, 12, 5), day(2026, 12, 5), true},
-		{"12 Dec 2024 - 31 Dec 2028", day(2024, 12, 12), day(2028, 12, 31), true},
-		{"24–30 Oct 2026", day(2026, 10, 24), day(2026, 10, 30), true},   // no spaces around the dash
-		{"05 Dec 2026, 18:00", day(2026, 12, 5), day(2026, 12, 5), true}, // time ignored
-		{"05 \u212a 2026", time.Time{}, time.Time{}, false},              // Kelvin sign: no month, and no panic
-		{"05 Décembre 2026", time.Time{}, time.Time{}, false},
-		{"31 Nov 2026", time.Time{}, time.Time{}, false},
-		{"Ongoing", time.Time{}, time.Time{}, false},
-		{"", time.Time{}, time.Time{}, false},
-	}
-	for _, c := range cases {
-		start, end, ok := parseDayRange(c.in)
-		if ok != c.ok {
-			t.Errorf("%q: ok = %v, want %v", c.in, ok, c.ok)
-			continue
-		}
-		if !ok {
-			continue
-		}
-		wantEnd := c.last.Add(24*time.Hour - time.Second)
-		if !start.Equal(c.start) || !end.Equal(wantEnd) {
-			t.Errorf("%q: got %v – %v, want %v – %v", c.in, start, end, c.start, wantEnd)
-		}
-	}
-}
-
 func TestArtRabbitFetch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, artrabbitItem("/events/x", "Exhibition", "X", "01 Dec 2026 – 20 Dec 2026", "Galeria Y", "Bucharest, Romania"))

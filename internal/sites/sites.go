@@ -47,9 +47,12 @@ type site struct {
 	// often cut short (Eventbook's stops at 300 characters), so the longer of
 	// the two is kept.
 	descDiv *regexp.Regexp
-	client  *http.Client
-	gap     time.Duration
-	log     *slog.Logger
+	// refine, when set, adjusts an event read from its page, given the whole
+	// page (e.g. Zile și Nopți, whose exhibition dates need the page's text).
+	refine func(page []byte, e *event.Event)
+	client *http.Client
+	gap    time.Duration
+	log    *slog.Logger
 
 	mu      sync.Mutex
 	lastReq time.Time
@@ -237,7 +240,7 @@ func (s *site) fetchDetail(ctx context.Context, u string) (event.Event, string, 
 		}
 	}
 
-	return event.Event{
+	ev := event.Event{
 		ID:          event.NewID(s.name, link),
 		Title:       name,
 		Start:       start,
@@ -249,7 +252,40 @@ func (s *site) fetchDetail(ctx context.Context, u string) (event.Event, string, 
 		Description: desc,
 		Tags:        tags,
 		Source:      s.name,
-	}, locality, street, nil
+	}
+	if s.refine != nil {
+		s.refine(body, &ev)
+	}
+	return ev, locality, street, nil
+}
+
+// allEvents returns every schema.org Event object in the page's JSON-LD, in
+// page order. Some sites list one per opening day of the same exhibition.
+func allEvents(page []byte) []map[string]any {
+	var out []map[string]any
+	var walk func(v any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case []any:
+			for _, i := range x {
+				walk(i)
+			}
+		case map[string]any:
+			if t, _ := x["@type"].(string); strings.HasSuffix(t, "Event") {
+				out = append(out, x)
+			}
+			if g, ok := x["@graph"]; ok {
+				walk(g)
+			}
+		}
+	}
+	for _, m := range jsonLDRe.FindAllSubmatch(page, -1) {
+		var doc any
+		if json.Unmarshal(m[1], &doc) == nil {
+			walk(doc)
+		}
+	}
+	return out
 }
 
 // findEvent returns the first schema.org Event object in the page's JSON-LD.

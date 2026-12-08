@@ -40,6 +40,14 @@ sources:
   - name: meetup
     url: https://example.com/
     enabled: true
+  - name: artrabbit
+    url: https://example.com/ar
+    type: artrabbit
+    enabled: true
+  - name: zilesinopti
+    url: https://example.com/zsn
+    type: zilesinopti
+    enabled: true
 categories:
   music: [jazz]
   art: [photo]
@@ -429,5 +437,88 @@ func TestEventCountStandsOut(t *testing.T) {
 		if !strings.Contains(body, `event-count-number`) || !strings.Contains(body, ">2</span") {
 			t.Errorf("%s: the count should be its own highlighted number:\n%s", path, body)
 		}
+	}
+}
+
+func TestSameEventFromTwoSourcesShownOnce(t *testing.T) {
+	start := time.Now().AddDate(0, -1, 0)
+	end := time.Now().AddDate(0, 2, 0)
+	// The copies keep their sources; the store's IDs differ by URL.
+	h := testHandlerSeeded(t,
+		event.Event{Title: "Pop Art", URL: "https://example.com/ar-pop", Source: "artrabbit", Start: start, End: end,
+			Venue: "Art Safari New Museum"},
+		event.Event{Title: "Pop Art | Lumea în culori @ Art Safari", URL: "https://example.com/zsn-pop", Source: "zilesinopti",
+			Start: start, End: end, Image: "https://example.com/pop.jpg", Venue: "Art Safari"},
+	)
+	body := do(t, h, "/events").Body.String()
+	if n := strings.Count(body, `aria-label="Details: Pop Art`); n != 1 {
+		t.Fatalf("the two copies should show as one card, got %d", n)
+	}
+	if !strings.Contains(body, `src="https://example.com/pop.jpg"`) {
+		t.Error("the copy with an image should be the one shown")
+	}
+	if !strings.Contains(body, `tabular-nums text-rp-rose"
+  >3</span`) {
+		t.Error("the event count should count the merged event once (3 events)")
+	}
+
+	// A source filter shows that source's own copy.
+	if b := do(t, h, "/events?source=artrabbit").Body.String(); !strings.Contains(b, `href="https://example.com/ar-pop"`) || strings.Contains(b, "zsn-pop") {
+		t.Error("source=artrabbit should show the Art Rabbit copy, not the other one")
+	}
+	// Either copy's venue name finds it, showing the copy at that venue.
+	if b := do(t, h, "/events?venue=Art+Safari+New+Museum").Body.String(); !strings.Contains(b, `href="https://example.com/ar-pop"`) {
+		t.Error("the Art Rabbit venue name should find the merged event")
+	}
+	if b := do(t, h, "/events?venue=Art+Safari").Body.String(); !strings.Contains(b, `href="https://example.com/zsn-pop"`) {
+		t.Error("the Zile si Nopti venue name should find the merged event")
+	}
+
+	// Discard acts on both copies: the event is gone, and the other copy
+	// doesn't come back.
+	shown := event.NewID("meetup", "https://example.com/zsn-pop")
+	other := event.NewID("meetup", "https://example.com/ar-pop")
+	if rec := post(t, h, "/events/"+shown+"/discard", true); rec.Code != http.StatusOK {
+		t.Fatalf("discard: %d", rec.Code)
+	}
+	if b := do(t, h, "/events").Body.String(); strings.Contains(b, `aria-label="Details: Pop Art`) {
+		t.Error("after discarding, neither copy should show")
+	}
+	// Restore from the discarded view, whichever copy it shows, brings it back.
+	b := do(t, h, "/events?discarded=1").Body.String()
+	restoreID := shown
+	if !strings.Contains(b, "/events/"+shown+"/restore") {
+		restoreID = other
+	}
+	if rec := post(t, h, "/events/"+restoreID+"/restore", true); rec.Code != http.StatusOK {
+		t.Fatalf("restore: %d", rec.Code)
+	}
+	if b := do(t, h, "/events").Body.String(); !strings.Contains(b, `aria-label="Details: Pop Art`) {
+		t.Error("restoring one card should bring the merged event back")
+	}
+}
+
+func TestMergedEventsStaySorted(t *testing.T) {
+	now := time.Now()
+	// The first-listed copy is running; the copy with an image only starts in
+	// three days, so the merged card belongs in the dated list, not on top.
+	h := testHandlerSeeded(t,
+		event.Event{Title: "Winter Show", URL: "https://example.com/ar-w", Source: "artrabbit", Venue: "Galeria Posibilă",
+			Start: now.AddDate(0, 0, -5), End: now.AddDate(0, 0, 10)},
+		event.Event{Title: "Winter Show", URL: "https://example.com/zsn-w", Source: "zilesinopti", Venue: "Posibilă",
+			Image: "https://example.com/w.jpg", Start: now.AddDate(0, 0, 3), End: now.AddDate(0, 0, 10)},
+	)
+	body := do(t, h, "/events").Body.String()
+	if strings.Count(body, `aria-label="Details: Winter Show`) != 1 {
+		t.Fatal("the two copies should merge")
+	}
+	// The shown copy (with the image) is dated: it is in the list, after the
+	// seeded events that start in two days, and not in the On now box.
+	list, box, _ := strings.Cut(body, `id="on-now-box"`)
+	if strings.Contains(box, "Winter Show") {
+		t.Error("the merged card is not running, so it should not be in On now")
+	}
+	if !strings.Contains(list, "Winter Show") || strings.Index(list, "Winter Show") < strings.Index(list, "Jazz night") {
+		t.Error("the merged card should be in the list, sorted by its own start")
 	}
 }

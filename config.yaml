@@ -43,6 +43,12 @@ sources:
     url: https://www.mobius-gallery.com/exhibitions/
     type: artlogic
     enabled: true
+  # Zile și Nopți's exhibition program: many smaller galleries. A week of program
+  # pages, then each exhibition's page, one request a second, cached for 24 hours.
+  - name: zilesinopti
+    url: https://zilesinopti.ro/program-expozitii-bucuresti/
+    type: zilesinopti
+    enabled: true
   # Scraped from HTML. Slower: about one request per second, cached for 24 hours.
   - name: eventbook
     url: https://eventbook.ro
