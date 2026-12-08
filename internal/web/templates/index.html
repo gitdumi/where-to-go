@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Bucharest events</title>
+    <title>WDWG</title>
     <link rel="stylesheet" href="/static/tom-select.css" />
     <link rel="stylesheet" href="/static/app.css" />
     <script src="/static/htmx.min.js" defer></script>
@@ -258,6 +258,26 @@
       });
     </script>
     <script>
+      // Discard and Restore remove a card on the spot. Afterwards, drop any day
+      // whose cards are all gone, so no date heading is left with nothing under
+      // it. If the whole list is then empty and no further page can load, say so.
+      document.body.addEventListener("htmx:afterSettle", function () {
+        var results = document.getElementById("results");
+        if (!results) return;
+        results.querySelectorAll("section.day").forEach(function (day) {
+          if (!day.querySelector(".event")) day.remove();
+        });
+        if (!results.querySelector(".event") && !results.querySelector(".sentinel, .empty-note")) {
+          var discarded = document.querySelector('input[name="discarded"]');
+          var note = document.createElement("p");
+          note.className = "empty-note py-12 text-center text-base-content/60";
+          note.textContent =
+            discarded && discarded.checked ? "Nothing discarded." : "No events match these filters.";
+          results.appendChild(note);
+        }
+      });
+    </script>
+    <script>
       // Open the details dialog once its content has loaded, scrolled to the top.
       document.body.addEventListener("htmx:afterSwap", function (e) {
         if (e.detail.target.id !== "event-modal-content") return;
@@ -386,11 +406,11 @@
   {{template "countText" .}}
 </p>
 {{end}} {{define "results"}} {{if .Days}}{{template "days" .}}{{else if .OnNow}}
-<p class="py-12 text-center text-base-content/60">
+<p class="empty-note py-12 text-center text-base-content/60">
   No dated events match. The running ones are in On now, above.
 </p>
 {{else}}
-<p class="py-12 text-center text-base-content/60">
+<p class="empty-note py-12 text-center text-base-content/60">
   {{if .Q.ShowDiscarded}}Nothing discarded.{{else}}No events match these filters.{{end}}
 </p>
 {{end}} {{template "sentinel" .}}{{end}} {{define "moreResults"}}{{template "days" .}}{{template
@@ -480,7 +500,7 @@
       </div>
     </article>
 {{end}} {{define "days"}}{{range .Days}}
-<section class="mb-4">
+<section class="day mb-4">
   {{if not .Continued}}
   <h2
     class="results-surface sticky top-0 z-10 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
