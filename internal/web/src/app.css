@@ -489,6 +489,19 @@ html {
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
 }
 
+/* iOS Safari zooms the page into any focused field whose text is under 16px.
+   On phones the search box, the dropdowns and the venue search use 16px, so
+   tapping them doesn't zoom. (Turning zoom off in the viewport tag would also
+   stop pinch-zoom, which people may need.) */
+@media (max-width: 39.99rem) {
+  #filters .input,
+  #filters .select,
+  #filters .ts-wrapper .ts-control,
+  #filters .ts-wrapper .ts-control input {
+    font-size: 16px;
+  }
+}
+
 /* Phones: a collapsed filter panel is just its "Filters" line. Everything
    below it (count, filters, toggles) is hidden, padding included. */
 @media (max-width: 39.99rem) {
