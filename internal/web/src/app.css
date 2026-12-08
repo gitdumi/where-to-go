@@ -208,13 +208,13 @@
    is reset to auto here for the browsers that use the ::-webkit-scrollbar rules. */
 @supports selector(::-webkit-scrollbar) {
   .results-box,
-  .on-now-list {
+  .on-now-box {
     scrollbar-color: auto;
     scrollbar-width: auto;
   }
 }
 .results-box::-webkit-scrollbar,
-.on-now-list::-webkit-scrollbar {
+.on-now-box::-webkit-scrollbar {
   width: 2px;
   height: 2px;
 }
@@ -228,24 +228,25 @@
   margin-top: 2.25rem;
   margin-bottom: var(--radius-box);
 }
-/* The On now list has no sticky heading, so its track only stops short of
-   the rounded bottom corner. */
-.on-now-list::-webkit-scrollbar-track {
+/* The open On now box scrolls under its pinned "On now" line (also 2.25rem
+   tall), so its track starts below that line too. */
+.on-now-box::-webkit-scrollbar-track {
   background: transparent;
+  margin-top: 2.25rem;
   margin-bottom: var(--radius-box);
 }
 .results-box::-webkit-scrollbar-thumb,
-.on-now-list::-webkit-scrollbar-thumb {
+.on-now-box::-webkit-scrollbar-thumb {
   border-radius: 0;
   background: color-mix(in oklab, var(--color-rp-rose) 70%, transparent);
 }
 .results-box::-webkit-scrollbar-thumb:hover,
-.on-now-list::-webkit-scrollbar-thumb:hover {
+.on-now-box::-webkit-scrollbar-thumb:hover {
   background: var(--color-rp-rose);
 }
 @supports not selector(::-webkit-scrollbar) {
   .results-box,
-  .on-now-list {
+  .on-now-box {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--color-rp-rose) 70%, transparent) transparent;
   }
@@ -266,19 +267,20 @@
   }
 }
 
-/* The open On now list scrolls inside its box, capped so the event list below
-   keeps room: 40% of the screen, 25% on short screens (a phone held
-   sideways), and the event list never shrinks below 6rem. */
-.on-now-list {
-  max-height: 40dvh;
+/* The On now box is one line while collapsed and hidden when empty. Opened,
+   it takes the whole results column and scrolls; the event list steps aside
+   until it is closed again. */
+.on-now-box:not(:has(#on-now)) {
+  display: none;
 }
-@media (max-height: 520px) {
-  .on-now-list {
-    max-height: 25dvh;
-  }
+.on-now-box:has(#on-now[open]) {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.results-box {
-  min-height: 6rem;
+.results-column:has(#on-now[open]) .results-box {
+  display: none;
 }
 
 /* The collapsible "On now" section: no browser triangle (there is a chevron
@@ -296,10 +298,14 @@
   background: color-mix(in oklab, var(--color-rp-rose) 18%, transparent);
   border: 1px solid color-mix(in oklab, var(--color-rp-rose) 40%, transparent);
 }
-.on-now-chevron {
+/* The open/close arrows of the Filters row (phones) and the On now row: the
+   same chevron, the same size and the same right padding (pr-3), so they line
+   up one above the other. Each turns up while its section is open. */
+.chevron {
   transition: transform 0.15s ease;
 }
-.on-now[open] .on-now-chevron {
+.on-now[open] > summary .chevron,
+#panel-toggle[aria-expanded="true"] .chevron {
   transform: rotate(180deg);
 }
 
@@ -483,10 +489,10 @@ html {
   color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
 }
 
-/* On phones the filter panel can collapse to its header, to give the results
-   room. The panel is open on wider screens whatever the attribute says. */
+/* Phones: a collapsed filter panel is just its "Filters" line. Everything
+   below it (count, filters, toggles) is hidden, padding included. */
 @media (max-width: 39.99rem) {
-  #filter-panel[data-collapsed] .panel-section {
+  #filter-panel[data-collapsed] .card-body {
     display: none;
   }
 }

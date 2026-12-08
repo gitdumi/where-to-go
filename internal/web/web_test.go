@@ -295,7 +295,7 @@ func TestOnNowSection(t *testing.T) {
 
 	// A filter change sends the box along with the results.
 	body := do(t, h, "/events").Body.String()
-	if !strings.Contains(body, `<div id="on-now-box" hx-swap-oob="true"`) {
+	if !strings.Contains(body, `<div id="on-now-box" hx-swap-oob="innerHTML">`) || !strings.Contains(body, `<details id="on-now"`) {
 		t.Fatalf("the fragment should update the On now box:\n%s", body)
 	}
 	if !strings.Contains(body, `class="on-now-count">1<`) || !strings.Contains(body, "Until ") {
@@ -312,8 +312,8 @@ func TestOnNowSection(t *testing.T) {
 	}
 
 	// Nothing running: the box is hidden, so it leaves no gap.
-	if page := do(t, testHandler(t), "/").Body.String(); !strings.Contains(page, `<div id="on-now-box" class="shrink-0" hidden>`) {
-		t.Error("with nothing running, the On now box should be hidden")
+	if page := do(t, testHandler(t), "/").Body.String(); !strings.Contains(page, `id="on-now-box"`) || strings.Contains(page, `id="on-now"`) {
+		t.Error("with nothing running, the On now box should be empty, which CSS hides")
 	}
 
 }
@@ -342,8 +342,8 @@ func TestOnNowPagingAndDiscard(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, `<div id="on-now-box" hx-swap-oob="true" class="shrink-0" hidden>`) {
-		t.Fatalf("discard should hide the emptied On now box: %d\n%s", rec.Code, body)
+	if rec.Code != http.StatusOK || !strings.Contains(body, `<div id="on-now-box" hx-swap-oob="innerHTML"></div>`) {
+		t.Fatalf("discard should empty the On now box: %d\n%s", rec.Code, body)
 	}
 	if !strings.Contains(body, `id="event-count" hx-swap-oob="true"`) || !strings.Contains(body, ">2</span") {
 		t.Errorf("discard should update the event count to 2:\n%s", body)

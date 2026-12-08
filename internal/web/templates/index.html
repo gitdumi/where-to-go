@@ -10,7 +10,8 @@
     <script src="/static/tom-select.complete.min.js" defer></script>
   </head>
   <body class="h-dvh overflow-hidden bg-base-200 text-base-content">
-    <div class="mx-auto flex h-full max-w-5xl flex-col px-4 pb-6">
+    <!-- Phones get tighter spacing throughout; sm: restores the roomier desktop layout. -->
+    <div class="mx-auto flex h-full max-w-5xl flex-col px-2 pb-2 sm:px-4 sm:pb-6">
       <form
         id="filters"
         class="flex min-h-0 flex-1 flex-col"
@@ -19,9 +20,9 @@
         hx-swap="innerHTML"
         hx-trigger="change, keyup changed delay:300ms from:#q"
       >
-        <div class="shrink-0 -mx-6 bg-base-200 px-6 pt-4">
-          <header class="mb-4">
-            <h1 class="text-3xl font-bold">where do we go?</h1>
+        <div class="shrink-0 -mx-2 bg-base-200 px-2 pt-2 sm:-mx-6 sm:px-6 sm:pt-4">
+          <header class="mb-2 sm:mb-4">
+            <h1 class="text-xl font-bold sm:text-3xl">where do we go?</h1>
           </header>
 
           <div
@@ -29,7 +30,7 @@
             class="card overflow-hidden border border-base-300 bg-base-100 shadow-sm"
           >
             <div class="brand-bar" aria-hidden="true"></div>
-            <div class="card-body p-4">
+            <div class="card-body p-2 sm:p-4">
               <input
                 id="q"
                 name="q"
@@ -43,7 +44,7 @@
           </div>
         </div>
 
-        <div class="mt-4 flex min-h-0 flex-1 flex-col gap-4 sm:flex-row">
+        <div class="mt-2 flex min-h-0 flex-1 flex-col gap-2 sm:mt-4 sm:flex-row sm:gap-4">
           <aside
             id="filter-panel"
             data-collapsed
@@ -55,10 +56,10 @@
               type="button"
               aria-controls="filter-panel"
               aria-expanded="false"
-              class="flex w-full items-center justify-between px-4 py-3 text-sm font-semibold sm:hidden"
+              class="flex w-full items-center justify-between py-2 pl-2 pr-3 text-sm font-semibold sm:hidden"
             >
               <span>Filters</span>
-              <span aria-hidden="true">▾</span>
+              {{template "chevron"}}
             </button>
             <div class="card-body gap-4 p-4 pt-0 sm:h-full sm:overflow-y-auto sm:pt-4">
               <p id="event-count" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
@@ -138,8 +139,13 @@
           </aside>
 
           <!-- The results column: the On now box, a gap, then the scrolling list. -->
-          <div class="results-column flex min-h-0 flex-1 flex-col gap-3">
-            <div id="on-now-box" class="shrink-0" {{if not .OnNow}}hidden{{end}}>
+          <div class="results-column flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
+            <!-- The On now box. Its frame stays put; filter changes, discards and
+                 restores replace what is inside. Empty, it is hidden by CSS. -->
+            <div
+              id="on-now-box"
+              class="on-now-box on-now-surface shrink-0 overflow-hidden rounded-box border border-base-300"
+            >
               {{template "onNow" .}}
             </div>
             <div
@@ -230,11 +236,14 @@
       });
     </script>
     <script>
-      // The "On now" section starts collapsed. Once opened or closed, it stays
-      // that way as filter changes, discards and restores reload it (until a
-      // page reload). When the server opened it because nothing else matches,
-      // it is shown open; closing it then counts as the user's choice.
-      var onNowOpen = null;
+      // The "On now" section starts collapsed. Opened, it fills the results
+      // column and hides the event list, so:
+      // - a filter change collapses it again, to show the new results;
+      // - a discard or restore keeps it open, at the same scroll position.
+      // When the server opens it because nothing else matches, closing it
+      // counts as the user's choice.
+      var onNowOpen = false;
+      var onNowScroll = 0;
       document.addEventListener(
         "toggle",
         function (e) {
@@ -250,10 +259,24 @@
         },
         true,
       );
-      document.body.addEventListener("htmx:afterSettle", function () {
-        var section = document.getElementById("on-now");
-        if (section && onNowOpen !== null && !section.hasAttribute("data-auto-open")) {
-          section.open = onNowOpen;
+      // Filter changes are the form's own requests (discards come from a card).
+      document.body.addEventListener("htmx:beforeRequest", function (e) {
+        if (e.detail.elt && e.detail.elt.id === "filters") onNowOpen = false;
+      });
+      // Discards and restores replace the box's contents. Mark the incoming
+      // section open before it is inserted, so it never shows closed for a
+      // frame, and keep the scroll position across the swap.
+      document.body.addEventListener("htmx:oobBeforeSwap", function (e) {
+        if (e.detail.target.id !== "on-now-box") return;
+        onNowScroll = e.detail.target.scrollTop;
+        var incoming = e.detail.fragment.querySelector("#on-now");
+        if (incoming && onNowOpen && !incoming.hasAttribute("data-auto-open")) {
+          incoming.setAttribute("open", "");
+        }
+      });
+      document.body.addEventListener("htmx:oobAfterSwap", function (e) {
+        if (e.detail.target.id === "on-now-box" && onNowOpen) {
+          e.detail.target.scrollTop = onNowScroll;
         }
       });
     </script>
@@ -294,7 +317,6 @@
         toggle.addEventListener("click", function () {
           var collapsed = panel.toggleAttribute("data-collapsed");
           toggle.setAttribute("aria-expanded", String(!collapsed));
-          toggle.lastElementChild.textContent = collapsed ? "▾" : "▴";
         });
       });
     </script>
@@ -327,6 +349,19 @@
   {{else if eq . "theatre"}}<path d="M10 11h.01" /><path d="M14 6h.01" /><path d="M18 6h.01" /><path d="M6.5 13.1h.01" /><path d="M22 5c0 9-4 12-6 12s-6-3-6-12c0-2 2-3 6-3s6 1 6 3" /><path d="M17.4 9.9c-.8.8-2 .8-2.8 0" /><path d="M10.1 7.1C9 7.2 7.7 7.7 6 8.6c-3.5 2-4.7 3.9-3.7 5.6 4.5 7.8 9.5 8.4 11.2 7.4.9-.5 1.9-2.1 1.9-4.7" /><path d="M9.1 16.5c.3-1.1 1.4-1.7 2.4-1.4" />
   {{else}}<path d="M8 2v4" /><path d="M16 2v4" /><rect width="18" height="18" x="3" y="4" rx="2" /><path d="M3 10h18" />
   {{end}}
+</svg>{{end}} {{define "chevron"}}<!-- The open/close arrow of the Filters and On now rows. It points down,
+     and CSS turns it up while its section is open. --><svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class="chevron size-5 shrink-0"
+  aria-hidden="true"
+>
+  <path d="m6 9 6 6 6-6" />
 </svg>{{end}} {{define "infoIcon"}}<svg
   xmlns="http://www.w3.org/2000/svg"
   viewBox="0 0 24 24"
@@ -399,9 +434,7 @@
   >{{.Count}}</span
 ><span>event{{if ne .Count 1}}s{{end}}{{if .Q.ShowDiscarded}} discarded{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}{{template "oobUpdates" .}}{{end}} {{define "oobUpdates"}}
 <!-- Sent with filter changes, discards and restores: the parts outside the list. -->
-<div id="on-now-box" hx-swap-oob="true" class="shrink-0" {{if not .OnNow}}hidden{{end}}>
-  {{template "onNow" .}}
-</div>
+<div id="on-now-box" hx-swap-oob="innerHTML">{{template "onNow" .}}</div>
 <p id="event-count" hx-swap-oob="true" class="flex grow-0 items-baseline gap-1.5 text-sm text-base-content/70">
   {{template "countText" .}}
 </p>
@@ -417,29 +450,26 @@
 "sentinel" .}}{{end}} {{define "onNow"}}{{with .OnNow}}
 <!-- Running exhibitions and the like, in their own box that takes one line
      until opened. It opens by itself when there is nothing else to show. -->
-<details
-  id="on-now"
-  class="on-now on-now-surface overflow-hidden rounded-box border border-base-300"
-  {{if not $.Days}}open data-auto-open{{end}}
->
+<details id="on-now" class="on-now" {{if not $.Days}}open data-auto-open{{end}}>
+  <!-- Pinned to the top of the box while the open list scrolls under it. -->
   <summary
-    class="flex cursor-pointer list-none items-center gap-2 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose"
+    class="on-now-surface sticky top-0 z-10 flex cursor-pointer list-none items-center gap-2 py-2 pl-2 pr-3 sm:px-4 text-sm font-semibold tracking-wide uppercase text-rp-rose"
   >
     On now
     <span class="on-now-count">{{len .}}</span>
-    <span class="on-now-chevron ml-auto" aria-hidden="true">▾</span>
+    <span class="ml-auto flex">{{template "chevron"}}</span>
   </summary>
-  <div class="on-now-list flex flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-4">
+  <div class="flex flex-col gap-2 px-2 pb-2 sm:gap-3 sm:px-4 sm:pb-4">
     {{range .}}{{template "card" .}}{{end}}
   </div>
 </details>
 {{end}}{{end}} {{define "card"}}
     <article class="event card card-side relative border border-base-300 bg-base-100 shadow-sm">
-      <!-- Inset 1rem from the corner, the same as the card's padding, so it
+      <!-- Inset from the corner by the card's padding (p-3, sm:p-4), so it
            lines up with the Discard button in the opposite corner. -->
       <button
         type="button"
-        class="btn btn-ghost btn-xs btn-circle absolute right-4 top-4 z-[1] text-base-content/60"
+        class="btn btn-ghost btn-xs btn-circle absolute right-3 top-3 z-[1] text-base-content/60 sm:right-4 sm:top-4"
         title="Details"
         aria-label="Details: {{.Event.Title}}"
         hx-get="/events/{{.Event.ID}}"
@@ -459,7 +489,7 @@
         />
       </figure>
       {{else}}{{template "placeholder" .}}{{end}}
-      <div class="card-body min-w-0 gap-1 p-4">
+      <div class="card-body min-w-0 gap-1 p-3 sm:p-4">
         <!-- Right padding keeps the title clear of the info button above it. -->
         <h3 class="pr-7 text-base font-semibold">
           <a class="link link-hover" href="{{.Event.URL}}" target="_blank" rel="noopener"
@@ -503,12 +533,12 @@
 <section class="day mb-4">
   {{if not .Continued}}
   <h2
-    class="results-surface sticky top-0 z-10 px-4 py-2 text-sm font-semibold tracking-wide uppercase text-rp-rose shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
+    class="results-surface sticky top-0 z-10 px-2 py-2 sm:px-4 text-sm font-semibold tracking-wide uppercase text-rp-rose shadow-[0_4px_6px_-4px_rgb(0_0_0/0.2)]"
   >
     {{.Label}}
   </h2>
   {{end}}
-  <div class="flex flex-col gap-3 px-4 pt-3">
+  <div class="flex flex-col gap-2 px-2 pt-2 sm:gap-3 sm:px-4 sm:pt-3">
     {{range .Events}}
     {{template "card" .}}
     {{end}}
