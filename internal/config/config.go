@@ -12,7 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 // Config is the full configuration. See config.example.yaml.

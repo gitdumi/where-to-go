@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"bucharest-events/internal/config"
-	"bucharest-events/internal/event"
-	"bucharest-events/internal/feed"
+	"where-to-go/internal/config"
+	"where-to-go/internal/event"
+	"where-to-go/internal/feed"
 )
 
 func testConfig(t *testing.T) *config.Config {

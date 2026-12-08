@@ -20,11 +20,11 @@ import (
 	"sync"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 const (
-	userAgent        = "bucharest-events/0.1 (personal event feed; contact: owner)"
+	userAgent        = "where-to-go/0.1 (personal event feed; contact: owner)"
 	defaultGap       = time.Second // minimum time between requests to one site
 	cacheTTL         = 24 * time.Hour
 	maxDetailFetches = 400 // detail pages fetched per run; cached pages don't count

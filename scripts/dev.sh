@@ -6,7 +6,7 @@ set -u
 cd "$(dirname "$0")/.."
 
 CONFIG="${CONFIG:-config.yaml}"
-BIN="bin/bucharest-events"
+BIN="bin/where-to-go"
 PID=""
 
 # Fingerprint of everything that should trigger a restart.
@@ -25,7 +25,7 @@ stop() {
 
 start() {
   echo "==> building"
-  if go build -o "$BIN" ./cmd/bucharest-events; then
+  if go build -o "$BIN" ./cmd/where-to-go; then
     "$BIN" -config "$CONFIG" -dev &
     PID=$!
   else

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver, registers "sqlite"
 )

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 
 	"github.com/gorilla/feeds"
 	_ "time/tzdata" // embed tz database so Europe/Bucharest resolves in minimal containers

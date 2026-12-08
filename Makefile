@@ -1,6 +1,6 @@
 # Common commands. Run `make` or `make run` to start the server.
 CONFIG ?= config.yaml
-BIN := bin/bucharest-events
+BIN := bin/where-to-go
 
 .PHONY: run build assets test vet check clean
 
@@ -10,7 +10,7 @@ run: $(CONFIG) assets
 	CONFIG=$(CONFIG) ./scripts/dev.sh
 
 build: assets
-	go build -o $(BIN) ./cmd/bucharest-events
+	go build -o $(BIN) ./cmd/where-to-go
 
 # Builds the CSS (Tailwind + daisyUI) and copies the Tom Select files into the
 # embedded static folder. The outputs are committed, so Go builds need no Node.

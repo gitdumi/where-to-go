@@ -11,13 +11,19 @@ import (
 	"testing"
 	"time"
 
-	"bucharest-events/internal/config"
-	"bucharest-events/internal/event"
-	"bucharest-events/internal/feed"
-	"bucharest-events/internal/store"
+	"where-to-go/internal/config"
+	"where-to-go/internal/event"
+	"where-to-go/internal/feed"
+	"where-to-go/internal/store"
 )
 
 func testHandler(t *testing.T) http.Handler {
+	t.Helper()
+	return testHandlerWith(t, nil)
+}
+
+// testHandlerWith is testHandler with a Refresher, or none when r is nil.
+func testHandlerWith(t *testing.T, r Refresher) http.Handler {
 	t.Helper()
 	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	body := `
@@ -57,7 +63,11 @@ categories:
 	}
 
 	mux := http.NewServeMux()
-	New(cfg, st, 60*24*time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil))).Register(mux)
+	srv := New(cfg, st, 60*24*time.Hour, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if r != nil {
+		srv.SetRefresher(r)
+	}
+	srv.Register(mux)
 	return mux
 }
 
@@ -262,5 +272,64 @@ func TestMoreEndpointLoadsNextPageWithoutURLChange(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "hx-get") {
 		t.Error("no further page should be offered past the end")
+	}
+}
+
+// fakeRefresher records refresh requests; busy is what Refreshing reports.
+type fakeRefresher struct {
+	started int
+	busy    bool
+}
+
+func (f *fakeRefresher) StartRefresh() bool {
+	if f.busy {
+		return false
+	}
+	f.started++
+	f.busy = true
+	return true
+}
+
+func (f *fakeRefresher) Refreshing() bool { return f.busy }
+
+func TestRefreshButton(t *testing.T) {
+	if body := do(t, testHandler(t), "/").Body.String(); strings.Contains(body, `id="refresh"`) {
+		t.Error("Refresh button shown without a refresher")
+	}
+
+	fr := &fakeRefresher{}
+	h := testHandlerWith(t, fr)
+
+	if body := do(t, h, "/").Body.String(); !strings.Contains(body, `hx-post="/events/refresh"`) {
+		t.Fatal("page should show the idle Refresh button")
+	}
+	if rec := post(t, h, "/events/refresh", false); rec.Code != http.StatusBadRequest || fr.started != 0 {
+		t.Errorf("request without HX-Request: status %d, started %d; want 400 and no scrape", rec.Code, fr.started)
+	}
+
+	rec := post(t, h, "/events/refresh", true)
+	if rec.Code != http.StatusOK || fr.started != 1 {
+		t.Fatalf("refresh: status %d, started %d", rec.Code, fr.started)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `hx-trigger="every 3s"`) {
+		t.Errorf("busy button should poll:\n%s", body)
+	}
+	if body := do(t, h, "/").Body.String(); !strings.Contains(body, "Refreshing…") {
+		t.Error("page loaded during a scrape should show it in progress")
+	}
+
+	// A second click while busy starts nothing new.
+	post(t, h, "/events/refresh", true)
+	if fr.started != 1 {
+		t.Errorf("started %d scrapes, want 1", fr.started)
+	}
+
+	if rec := do(t, h, "/events/refresh"); rec.Header().Get("HX-Trigger") != "" {
+		t.Error("status should not fire refreshed while busy")
+	}
+	fr.busy = false
+	rec = do(t, h, "/events/refresh")
+	if rec.Header().Get("HX-Trigger") != "refreshed" || !strings.Contains(rec.Body.String(), `hx-post="/events/refresh"`) {
+		t.Errorf("finished status should fire refreshed and show the idle button: %v\n%s", rec.Header(), rec.Body.String())
 	}
 }

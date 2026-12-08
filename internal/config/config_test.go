@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 func writeConfig(t *testing.T, body string) string {

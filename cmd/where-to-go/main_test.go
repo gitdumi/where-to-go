@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"bucharest-events/internal/config"
-	"bucharest-events/internal/event"
-	"bucharest-events/internal/store"
+	"where-to-go/internal/config"
+	"where-to-go/internal/event"
+	"where-to-go/internal/store"
 )
 
 func newTestApp(t *testing.T) *app {
@@ -99,5 +99,30 @@ func TestUnknownCategoryIs404(t *testing.T) {
 	h := newTestApp(t).routes()
 	if code, _ := get(t, h, "/sport"); code != http.StatusNotFound {
 		t.Fatalf("/sport: status %d, want 404", code)
+	}
+}
+
+func TestStartRefreshRunsInBackgroundOnce(t *testing.T) {
+	a := newTestApp(t) // no sources, so a scrape finishes at once
+	a.ctx = t.Context()
+
+	a.running <- struct{}{} // a scrape is already running
+	if a.StartRefresh() {
+		t.Error("StartRefresh started a second scrape")
+	}
+	if !a.Refreshing() {
+		t.Error("Refreshing should report the running scrape")
+	}
+	<-a.running
+
+	if !a.StartRefresh() {
+		t.Fatal("StartRefresh did not start")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for a.Refreshing() {
+		if time.Now().After(deadline) {
+			t.Fatal("background scrape did not finish")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

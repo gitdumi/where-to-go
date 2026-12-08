@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"bucharest-events/internal/config"
-	"bucharest-events/internal/event"
-	"bucharest-events/internal/feed"
+	"where-to-go/internal/config"
+	"where-to-go/internal/event"
+	"where-to-go/internal/feed"
 )
 
 // Query is a set of filters. The zero Query matches every event.

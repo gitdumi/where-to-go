@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 const (

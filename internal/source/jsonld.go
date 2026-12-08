@@ -13,11 +13,11 @@ import (
 	"time"
 	_ "time/tzdata" // embedded tz database for Europe/Bucharest
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 const (
-	userAgent    = "bucharest-events/0.1 (personal event feed; contact: owner)"
+	userAgent    = "where-to-go/0.1 (personal event feed; contact: owner)"
 	maxPageBytes = 10 << 20
 )
 

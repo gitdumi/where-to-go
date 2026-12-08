@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 type rssDoc struct {

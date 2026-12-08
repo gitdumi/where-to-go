@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 // Ntfy posts notifications to an ntfy topic (https://ntfy.sh by default).

@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 func TestDiscardSurvivesRescrape(t *testing.T) {

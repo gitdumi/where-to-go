@@ -4,7 +4,7 @@ package source
 import (
 	"context"
 
-	"bucharest-events/internal/event"
+	"where-to-go/internal/event"
 )
 
 // Source fetches events from one upstream site or API.

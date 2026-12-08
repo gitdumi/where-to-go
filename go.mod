@@ -1,4 +1,4 @@
-module bucharest-events
+module where-to-go
 
 go 1.27.4
 
