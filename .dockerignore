@@ -1,7 +1,6 @@
 .git
 bin
 node_modules
-config.yaml
 *.db
 *.db-*
 *.log

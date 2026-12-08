@@ -35,7 +35,7 @@ Requires Go and Node.js (Node is only needed to build the CSS).
 make run
 ```
 
-`make run` creates `config.yaml` from the example on first run, builds the CSS, and starts the server with hot reload. Then open `http://localhost:8080/` for the web page, or `http://localhost:8080/feed.xml` in any feed reader.
+`make run` builds the CSS and starts the server with hot reload, using `config.yaml`. Then open `http://localhost:8666/` for the web page, or `http://localhost:8666/feed.xml` in any feed reader.
 
 Hot reload: Go code and `config.yaml` changes restart the server. Template and CSS changes show on a page reload.
 
@@ -53,7 +53,7 @@ Secrets can be set in the environment instead of the config file:
 
 ## Configuration
 
-See [`config.example.yaml`](config.example.yaml) for all options. Unknown keys are rejected at startup. The main ones:
+[`config.yaml`](config.yaml) is the config, and it is committed, so keep secrets in the environment (see above). Unknown keys are rejected at startup. The Docker image uses it too, but always listens on `:8080` and stores the database in `/data`. The main options:
 
 - `page_size`: events per page on the web page (default 20).
 - `horizon_days`: how far ahead events are shown.

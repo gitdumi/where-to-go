@@ -1,12 +1,14 @@
-# Config for the where-to-go (Bucharest events) container. The optional refresh
-# token comes from env EVENTS_REFRESH_TOKEN (see .env.sample).
-listen: ":8080" # the Pi serves here; reach it over Tailscale
-db_path: "/data/events.db" # bind-mounted from /home/pi/home-server/where-to-go_data
-public_url: "https://events.home.dumicat.cc" # used as the feed link
+# where-to-go config, used by `make run` and as the Docker image's default.
+# The Pi mounts its own copy from the home-server repo.
+# This file is in git: put secrets in the environment, never here
+# (EVENTS_REFRESH_TOKEN, EVENTS_NTFY_TOPIC).
+listen: ":8666" # local port; the Docker image uses :8080. Browsers block 6665-6669.
+db_path: "./events.db" # local file; the Docker image uses /data/events.db
+public_url: "https://wtg.home.dumicat.cc" # used as the feed link
 interval: 1h # how often to scrape
 horizon_days: 30 # only show events starting within this many days
 
-# Protects POST /refresh. Prefer setting EVENTS_REFRESH_TOKEN in the environment.
+# Protects POST /refresh. Leave empty here and set EVENTS_REFRESH_TOKEN instead.
 refresh_token: ""
 
 page_size: 20
@@ -69,7 +71,7 @@ categories:
       jam session,
       jam-session,
     ]
-  art: [expoziție, expo, galerie, gallery, art, arta, artă, vernisaj, design, pictură, sculptură]
+  art: [expoziție, expo, galerie, gallery, art, arta, artă, vernisaj, design, pictură, sculptură, muzeu, museum]
   film: [film, cinema, cinemateca, documentar, documentary]
   photo: [photo, fotografie, fotograf, vernisaj, expo, expoziție]
   community: [meetup, networking, toastmasters, language, exchange, book club, running club]

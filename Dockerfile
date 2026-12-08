@@ -14,8 +14,10 @@ RUN apk add --no-cache ca-certificates tzdata \
  && adduser -D -u 1000 app \
  && mkdir /data && chown app:app /data
 COPY --from=build /out/where-to-go /usr/local/bin/where-to-go
-COPY config.example.yaml /app/config.yaml
-RUN sed -i 's|^db_path:.*|db_path: "/data/events.db"|' /app/config.yaml
+# The repo's config is the default. The container always listens on 8080 (the
+# healthcheck and port mappings expect it) and keeps its database in /data.
+COPY config.yaml /app/config.yaml
+RUN sed -i -e 's|^listen:.*|listen: ":8080"|' -e 's|^db_path:.*|db_path: "/data/events.db"|' /app/config.yaml
 USER app
 WORKDIR /app
 ENV TZ=Europe/Bucharest

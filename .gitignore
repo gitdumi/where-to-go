@@ -1,8 +1,7 @@
 # Build output
 bin/
 
-# Local config and data. config.example.yaml is the committed template.
-config.yaml
+# Local data. config.yaml is committed; keep secrets in the environment.
 *.db
 *.db-journal
 *.db-wal

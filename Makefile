@@ -6,7 +6,7 @@ BIN := bin/where-to-go
 
 # Starts the server with hot reload: Go changes restart it, and template and
 # CSS changes show on the next page load.
-run: $(CONFIG) assets
+run: assets
 	CONFIG=$(CONFIG) ./scripts/dev.sh
 
 build: assets
@@ -33,12 +33,5 @@ check: vet test
 
 clean:
 	rm -rf bin
-
-# Create the config from the example the first time.
-# The example points the database at the Raspberry Pi path, so local runs use
-# a database in the project folder instead.
-$(CONFIG):
-	sed 's|^db_path:.*|db_path: "events.db"|' config.example.yaml > $(CONFIG)
-	@echo "created $(CONFIG) from config.example.yaml; edit it as needed"
 
 .DEFAULT_GOAL := run

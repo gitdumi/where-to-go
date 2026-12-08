@@ -15,7 +15,7 @@ import (
 	"where-to-go/internal/event"
 )
 
-// Config is the full configuration. See config.example.yaml.
+// Config is the full configuration. See config.yaml.
 type Config struct {
 	Listen       string              `yaml:"listen"`        // address to serve on, e.g. ":8080"
 	DBPath       string              `yaml:"db_path"`       // SQLite file
