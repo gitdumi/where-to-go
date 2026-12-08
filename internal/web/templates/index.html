@@ -514,7 +514,10 @@
   </div>
 </details>
 {{end}}{{end}} {{define "card"}}
-    <article class="event card card-side relative border border-base-300 bg-base-100 shadow-sm">
+    <!-- overflow-hidden clips the image to the rounded corners. daisyUI rounds
+         a side image only when it is the card's first child, and here the
+         buttons come first. -->
+    <article class="event card card-side relative overflow-hidden border border-base-300 bg-base-100 shadow-sm">
       <!-- Star and info, inset from the corner by the card's padding (p-3,
            sm:p-4), so they line up with the Discard button below them. -->
       <div class="absolute right-3 top-3 z-[1] flex items-center gap-1 sm:right-4 sm:top-4">
