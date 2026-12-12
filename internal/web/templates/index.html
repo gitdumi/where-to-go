@@ -161,10 +161,18 @@
             </div>
           </aside>
 
-          <!-- The results column: the On now box, a gap, then the scrolling list. -->
+          <!-- The results column: the Ending soon and On now boxes, then the
+               scrolling list, with gaps between them. -->
           <div class="results-column flex min-h-0 flex-1 flex-col gap-2 sm:gap-3">
-            <!-- The On now box. Its frame stays put; filter changes, discards and
-                 restores replace what is inside. Empty, it is hidden by CSS. -->
+            <!-- The Ending soon and On now boxes. Their frames stay put; filter
+                 changes, discards and restores replace what is inside. Empty,
+                 they are hidden by CSS. -->
+            <div
+              id="ending-soon-box"
+              class="on-now-box on-now-surface shrink-0 overflow-hidden rounded-box border border-base-300"
+            >
+              {{template "endingSoon" .}}
+            </div>
             <div
               id="on-now-box"
               class="on-now-box on-now-surface shrink-0 overflow-hidden rounded-box border border-base-300"
@@ -287,48 +295,69 @@
       });
     </script>
     <script>
-      // The "On now" section starts collapsed. Opened, it fills the results
-      // column and hides the event list, so:
-      // - a filter change collapses it again, to show the new results;
-      // - a discard or restore keeps it open, at the same scroll position.
-      // When the server opens it because nothing else matches, closing it
+      // The Ending soon and On now sections start collapsed. Opened, a section
+      // fills the results column and hides the event list, so:
+      // - only one is open at a time: opening one closes the other;
+      // - a filter change collapses them again, to show the new results;
+      // - a discard or restore keeps the open one open, at the same scroll
+      //   position.
+      // When the server opens one because nothing else matches, closing it
       // counts as the user's choice.
-      var onNowOpen = false;
-      var onNowScroll = 0;
+      var openSection = null; // id of the section the user has open
+      var openScroll = 0;
       document.addEventListener(
         "toggle",
         function (e) {
           var section = e.target;
-          if (section.id !== "on-now") return;
+          if (!section.classList || !section.classList.contains("on-now")) return;
           if (section.hasAttribute("data-auto-open")) {
             // Opening is the server's doing (it fires as the box is inserted);
             // only a close is the user's.
             if (section.open) return;
             section.removeAttribute("data-auto-open");
           }
-          onNowOpen = section.open;
+          if (section.open) {
+            openSection = section.id;
+            document.querySelectorAll("details.on-now[open]").forEach(function (other) {
+              if (other !== section) other.open = false;
+            });
+          } else if (openSection === section.id) {
+            openSection = null;
+          }
         },
         true,
       );
       // Filter changes are the form's own requests (discards come from a card).
       document.body.addEventListener("htmx:beforeRequest", function (e) {
-        if (e.detail.elt && e.detail.elt.id === "filters") onNowOpen = false;
+        if (e.detail.elt && e.detail.elt.id === "filters") openSection = null;
       });
-      // Discards and restores replace the box's contents. Mark the incoming
+      // Discards and restores replace the boxes' contents. Mark the incoming
       // section open before it is inserted, so it never shows closed for a
-      // frame, and keep the scroll position across the swap.
+      // frame, keep the scroll position across the swap, and don't let the
+      // server open the other box alongside it.
       document.body.addEventListener("htmx:oobBeforeSwap", function (e) {
-        if (e.detail.target.id !== "on-now-box") return;
-        onNowScroll = e.detail.target.scrollTop;
-        var incoming = e.detail.fragment.querySelector("#on-now");
-        if (incoming && onNowOpen && !incoming.hasAttribute("data-auto-open")) {
+        var target = e.detail.target;
+        if (!target.classList.contains("on-now-box") || !openSection) return;
+        var incoming = e.detail.fragment.querySelector("details.on-now");
+        if (!incoming) {
+          // The open section's last card is gone: nothing is open any more, so
+          // the server may open the other box.
+          var current = document.getElementById(openSection);
+          if (current && target.contains(current)) openSection = null;
+          return;
+        }
+        if (incoming.id === openSection) {
+          openScroll = target.scrollTop;
           incoming.setAttribute("open", "");
+          incoming.removeAttribute("data-auto-open");
+        } else {
+          incoming.removeAttribute("open");
+          incoming.removeAttribute("data-auto-open");
         }
       });
       document.body.addEventListener("htmx:oobAfterSwap", function (e) {
-        if (e.detail.target.id === "on-now-box" && onNowOpen) {
-          e.detail.target.scrollTop = onNowScroll;
-        }
+        var open = openSection && document.getElementById(openSection);
+        if (open && e.detail.target.contains(open)) e.detail.target.scrollTop = openScroll;
       });
     </script>
     <script>
@@ -615,13 +644,14 @@
   >{{.Count}}</span
 ><span>event{{if ne .Count 1}}s{{end}}</span>{{end}} {{define "fragment"}}{{template "results" .}}{{template "oobUpdates" .}}{{end}} {{define "oobUpdates"}}
 <!-- Sent with filter changes, discards and restores: the parts outside the list. -->
+<div id="ending-soon-box" hx-swap-oob="innerHTML">{{template "endingSoon" .}}</div>
 <div id="on-now-box" hx-swap-oob="innerHTML">{{template "onNow" .}}</div>
 <p id="event-count" hx-swap-oob="true" class="flex grow-0 items-baseline gap-1.5 whitespace-nowrap text-sm text-base-content/70">
   {{template "countText" .}}
 </p>
-{{end}} {{define "results"}} {{template "savedNote" .}} {{if .Days}}{{template "days" .}}{{else if .OnNow}}
+{{end}} {{define "results"}} {{template "savedNote" .}} {{if .Days}}{{template "days" .}}{{else if or .OnNow .EndingSoon}}
 <p class="empty-note py-12 text-center text-base-content/60">
-  No dated events match. The running ones are in On now, above.
+  No dated events match. The running ones are in the boxes above.
 </p>
 {{else if not .HiddenSaved}}
 <p class="empty-note py-12 text-center text-base-content/60">
@@ -639,15 +669,18 @@
   </button>
 </p>
 {{end}}{{end}} {{define "moreResults"}}{{template "days" .}}{{template
-"sentinel" .}}{{end}} {{define "onNow"}}{{with .OnNow}}
-<!-- Running exhibitions and the like, in their own box that takes one line
-     until opened. It opens by itself when there is nothing else to show. -->
-<details id="on-now" class="on-now" {{if not $.Days}}open data-auto-open{{end}}>
+"sentinel" .}}{{end}} {{define "endingSoon"}}{{template "running" section "ending-soon" "Ending soon" .EndingSoon (and (not .Days) (not .OnNow))}}{{end}}
+{{define "onNow"}}{{template "running" section "on-now" "On now" .OnNow (not .Days)}}{{end}}
+{{define "running"}}{{with .Events}}
+<!-- Running events (exhibitions and the like) in a box that takes one line
+     until opened: Ending soon for those in their last days, On now for the
+     rest. A box opens by itself when there is nothing else to show. -->
+<details id="{{$.ID}}" class="on-now" {{if $.AutoOpen}}open data-auto-open{{end}}>
   <!-- Pinned to the top of the box while the open list scrolls under it. -->
   <summary
-    class="on-now-surface sticky top-0 z-10 flex cursor-pointer list-none items-center gap-2 py-2 pl-2 pr-3 sm:px-4 text-sm font-semibold tracking-wide uppercase text-rp-rose"
+    class="on-now-surface sticky top-0 z-10 flex cursor-pointer list-none items-center gap-2 py-2 pl-2 pr-3 sm:px-4 text-sm font-semibold tracking-wide uppercase text-(--box)"
   >
-    On now
+    {{$.Label}}
     <span class="on-now-count">{{len .}}</span>
     <span class="ml-auto flex">{{template "chevron"}}</span>
   </summary>
@@ -696,6 +729,10 @@
         </h3>
         <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-content/70">
           <span>{{.When}}</span>
+          {{with .EndsIn}}<span
+            class="ends-in rounded-md bg-rp-gold/15 px-1.5 py-0.5 font-bold text-rp-gold"
+            >{{.}}</span
+          >{{end}}
           {{with .Event.Venue}}<span
             class="rounded-md bg-rp-pine/15 px-1.5 py-0.5 font-bold text-rp-pine"
             >{{.}}</span

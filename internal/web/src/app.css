@@ -262,35 +262,45 @@
   }
 }
 
-/* The On now box gets its own tint, rose like its label, so it reads apart
-   from the pine-tinted list below. Same bases as .results-surface. */
+/* The boxes above the list each get their own tint, in the colour of their
+   label, so they read apart from the pine-tinted list below and from each
+   other: rose for Ending soon (it's urgent), iris for the calmer On now.
+   --box is that colour, for the tint, the label and the count chip. Same
+   bases as .results-surface. */
+.on-now-box {
+  --box: var(--color-rp-rose);
+}
+#on-now-box {
+  --box: var(--color-rp-iris);
+}
 .on-now-surface {
-  background: color-mix(in oklab, var(--color-rp-rose) 14%, var(--color-base-300));
+  background: color-mix(in oklab, var(--box) 14%, var(--color-base-300));
 }
 @media (prefers-color-scheme: dark) {
   .on-now-surface {
     background: color-mix(
       in oklab,
-      var(--color-rp-rose) 14%,
+      var(--box) 14%,
       color-mix(in oklab, var(--color-base-200) 80%, black)
     );
   }
 }
 
-/* The On now box is one line while collapsed and hidden when empty. Opened,
-   it takes the whole results column and scrolls; the event list steps aside
-   until it is closed again. */
-.on-now-box:not(:has(#on-now)) {
+/* The Ending soon and On now boxes are one line while collapsed and hidden
+   when empty. Opened (one at a time, see the script on the page), a box takes
+   the whole results column and scrolls; the event list steps aside until it
+   is closed again. */
+.on-now-box:not(:has(.on-now)) {
   display: none;
 }
-.on-now-box:has(#on-now[open]) {
+.on-now-box:has(.on-now[open]) {
   flex: 1 1 0%;
   min-height: 0;
   overflow-y: auto;
   /* No rubber-band bounce at the ends, as in the event list. */
   overscroll-behavior: none;
 }
-.results-column:has(#on-now[open]) .results-box {
+.results-column:has(.on-now[open]) .results-box {
   display: none;
 }
 
@@ -306,8 +316,8 @@
   text-align: center;
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-  background: color-mix(in oklab, var(--color-rp-rose) 18%, transparent);
-  border: 1px solid color-mix(in oklab, var(--color-rp-rose) 40%, transparent);
+  background: color-mix(in oklab, var(--box) 18%, transparent);
+  border: 1px solid color-mix(in oklab, var(--box) 40%, transparent);
 }
 /* The open/close arrows of the Filters row (phones) and the On now row: the
    same chevron, the same size and the same right padding (pr-3), so they line

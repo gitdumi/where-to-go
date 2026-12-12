@@ -315,7 +315,7 @@ func TestOnNowSection(t *testing.T) {
 
 	// Nothing else matches: the section opens by itself.
 	body = do(t, h, "/events?q=bad+exhibition").Body.String()
-	if !strings.Contains(body, "open data-auto-open") || !strings.Contains(body, "running ones are in On now") {
+	if !strings.Contains(body, "open data-auto-open") || !strings.Contains(body, "running ones are in the boxes above") {
 		t.Errorf("with only running events, the section should be open and the list say why it is empty:\n%s", body)
 	}
 
@@ -324,6 +324,62 @@ func TestOnNowSection(t *testing.T) {
 		t.Error("with nothing running, the On now box should be empty, which CSS hides")
 	}
 
+}
+
+func TestEndingSoonSection(t *testing.T) {
+	now := time.Now()
+	soon := event.Event{Title: "Last days show", URL: "https://example.com/soon", Source: "meetup",
+		Start: now.AddDate(0, -1, 0), End: now.AddDate(0, 0, 3)}
+	later := event.Event{Title: "BAD exhibition", URL: "https://example.com/bad", Source: "meetup",
+		Start: now.AddDate(0, -1, 0), End: now.AddDate(0, 3, 0)}
+	h := testHandlerSeeded(t, soon, later)
+
+	page := do(t, h, "/").Body.String()
+	soonBox, onNow, ok := strings.Cut(page, `id="on-now-box"`)
+	if !ok || !strings.Contains(soonBox, `id="ending-soon-box"`) || !strings.Contains(soonBox, `<details id="ending-soon"`) {
+		t.Fatalf("the Ending soon box should sit above On now:\n%s", page)
+	}
+	if !strings.Contains(soonBox, "Last days show") || !strings.Contains(soonBox, "Ending in 3 days") {
+		t.Error("the event ending in 3 days should be in Ending soon, saying so")
+	}
+	if strings.Contains(onNow, "Last days show") || !strings.Contains(onNow, "BAD exhibition") {
+		t.Error("On now should keep only the events that don't end soon")
+	}
+	if strings.Contains(page, "open data-auto-open") {
+		t.Error("with dated events to show, both boxes should start collapsed")
+	}
+
+	// Filter changes and discards update the box out of band.
+	body := do(t, h, "/events").Body.String()
+	if !strings.Contains(body, `<div id="ending-soon-box" hx-swap-oob="innerHTML">`) {
+		t.Errorf("the fragment should update the Ending soon box:\n%s", body)
+	}
+}
+
+func TestEndsInText(t *testing.T) {
+	now := time.Date(2026, 12, 9, 23, 30, 0, 0, feed.Bucharest)
+	for _, c := range []struct {
+		end  time.Time
+		want string
+	}{
+		{now.Add(20 * time.Minute), "Ending today"},
+		{now.Add(time.Hour), "Ending tomorrow"}, // after midnight: tomorrow's date
+		{time.Date(2026, 12, 14, 0, 0, 0, 0, feed.Bucharest), "Ending in 5 days"},
+	} {
+		if got := endsInText(daysLeft(c.end, now)); got != c.want {
+			t.Errorf("end %v: got %q, want %q", c.end, got, c.want)
+		}
+	}
+	// Seven days out is still soon; eight is not.
+	evs := []event.Event{
+		{Title: "8", End: now.AddDate(0, 0, 8)},
+		{Title: "7", End: now.AddDate(0, 0, 7)},
+		{Title: "1", End: now.AddDate(0, 0, 1)},
+	}
+	soon, rest := splitEndingSoon(evs, now)
+	if len(soon) != 2 || soon[0].Title != "1" || soon[1].Title != "7" || len(rest) != 1 {
+		t.Errorf("soon=%v rest=%v", soon, rest)
+	}
 }
 
 func TestOnNowPagingAndDiscard(t *testing.T) {

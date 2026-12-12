@@ -72,6 +72,9 @@ func (s *Server) funcs() template.FuncMap {
 	}
 	return template.FuncMap{
 		"has": has,
+		"section": func(id, label string, events []view, autoOpen bool) section {
+			return section{ID: id, Label: label, Events: events, AutoOpen: autoOpen}
+		},
 		"catClass": func(name string) string {
 			return "cat-" + strconv.Itoa(index[name]%catPalette)
 		},
@@ -148,6 +151,16 @@ type view struct {
 	// favorites, so unstarring removes the card instead of emptying the star.
 	Favorite      bool
 	FavoritesOnly bool
+	// EndsIn ("Ending in 3 days") is set on the cards of the Ending soon box.
+	EndsIn string
+}
+
+// section is one of the collapsible boxes above the list (Ending soon, On
+// now), for the "running" template.
+type section struct {
+	ID, Label string
+	Events    []view
+	AutoOpen  bool // opened by the server, when there is nothing else to show
 }
 
 type day struct {
@@ -163,7 +176,8 @@ type page struct {
 	Sources     []string
 	Venues      []venueOption
 	Whens       []option
-	OnNow       []view // running events (exhibitions and the like), in their own collapsed section
+	EndingSoon  []view // running events that end within endingSoonDays, soonest first
+	OnNow       []view // the other running events (exhibitions and the like), in their own collapsed section
 	Days        []day  // the rest, grouped by day and paged
 	Count       int    // all matching events, running ones included
 	HiddenSaved int    // in the favorites list, saved events the other filters hide
@@ -478,11 +492,13 @@ func (s *Server) copyIDs(ctx context.Context, id string) ([]string, error) {
 	return []string{id}, nil
 }
 
-// pageData builds page n. Running events go into OnNow, all of them, shown in
-// a collapsed section on the first page; only the dated events are paged.
+// pageData builds page n. Running events go into EndingSoon (those ending
+// within endingSoonDays) and OnNow, all of them, shown in collapsed sections on
+// the first page; only the dated events are paged.
 func (s *Server) pageData(q filter.Query, res results, n int, now time.Time) page {
 	events := res.events
 	ongoing, dated := splitOngoing(events, now)
+	soon, ongoing := splitEndingSoon(ongoing, now)
 
 	start, end := pageBounds(len(dated), n, s.cfg.PageSize)
 	prevLabel := ""
@@ -501,11 +517,17 @@ func (s *Server) pageData(q filter.Query, res results, n int, now time.Time) pag
 			dress(&days[i].Events[j])
 		}
 	}
-	var onNow []view
+	var onNow, endingSoon []view
 	for _, e := range ongoing {
 		v := newView(e, s.cfg, now)
 		dress(&v)
 		onNow = append(onNow, v)
+	}
+	for _, e := range soon {
+		v := newView(e, s.cfg, now)
+		v.EndsIn = endsInText(daysLeft(e.End, now))
+		dress(&v)
+		endingSoon = append(endingSoon, v)
 	}
 
 	next := q.Values()
@@ -517,6 +539,7 @@ func (s *Server) pageData(q filter.Query, res results, n int, now time.Time) pag
 		Sources:     s.cfg.SourceNames(),
 		Venues:      res.venues,
 		Whens:       whenLabels,
+		EndingSoon:  endingSoon,
 		OnNow:       onNow,
 		Days:        days,
 		Count:       len(events),
@@ -572,6 +595,45 @@ func splitOngoing(events []event.Event, now time.Time) (ongoing, dated []event.E
 		}
 	}
 	return ongoing, dated
+}
+
+// endingSoonDays is how close (in calendar days) a running event's last day
+// must be for it to move from On now to Ending soon.
+const endingSoonDays = 7
+
+// splitEndingSoon takes the running events whose last day is at most
+// endingSoonDays away out of ongoing, soonest first.
+func splitEndingSoon(ongoing []event.Event, now time.Time) (soon, rest []event.Event) {
+	for _, e := range ongoing {
+		if daysLeft(e.End, now) <= endingSoonDays {
+			soon = append(soon, e)
+		} else {
+			rest = append(rest, e)
+		}
+	}
+	sort.SliceStable(soon, func(i, j int) bool { return soon[i].End.Before(soon[j].End) })
+	return soon, rest
+}
+
+// daysLeft counts the calendar days in Bucharest from now to end: 0 if it ends
+// today, 1 tomorrow. It goes by end's date, as the card's "Until" line does.
+func daysLeft(end, now time.Time) int {
+	day := func(t time.Time) time.Time {
+		y, m, d := t.In(feed.Bucharest).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	return int(day(end).Sub(day(now)).Hours() / 24)
+}
+
+// endsInText is the Ending soon note for an event days calendar days from its end.
+func endsInText(days int) string {
+	switch days {
+	case 0:
+		return "Ending today"
+	case 1:
+		return "Ending tomorrow"
+	}
+	return "Ending in " + strconv.Itoa(days) + " days"
 }
 
 // newView is what a card shows for e.
